@@ -1,17 +1,29 @@
-import { setConsoleLogEnabled } from '../SDK';
-import CallKit from 'chat-callkit';
-const AgoraRTC = CallKit.getAgoraRTC?.();
+import {
+  ChatClient,
+  ChatManager,
+  ChatRoomManager,
+  ChatThreadManager,
+  ContactManager,
+  GroupManager,
+  PresenceManager,
+  PushManager,
+  UserInfoManager,
+} from '../SDK';
 
 const useSDK = () => {
   return {
-    AgoraRTC,
     ChatSDK: {
-      logger: {
-        disableAll() {
-          setConsoleLogEnabled(false);
-        },
-      },
+      ChatClient,
+      ChatManager,
+      ChatRoomManager,
+      ChatThreadManager,
+      ContactManager,
+      GroupManager,
+      PresenceManager,
+      PushManager,
+      UserInfoManager,
     },
+    ChatSDKType: null as unknown as typeof import('agora-chat'),
   };
 };
 
