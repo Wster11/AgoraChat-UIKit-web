@@ -1,12 +1,13 @@
 // import client from './agoraChatConfig';
-import { chatSDK, ChatSDK } from '../SDK';
+import { ChatSDK, readUserId } from '../SDK';
+import { sendThroughClient } from '../sdkMessage';
 import { observable, action, computed, makeObservable, autorun, runInAction } from 'mobx';
 import { CurrentConversation, Conversation } from './ConversationStore';
 import type { ReactionData } from '../reaction/ReactionMessage';
 import { getCvsIdFromMessage, getMessages, getMessageIndex, getReactionByEmoji } from '../utils';
 import { RootStore } from './index';
 import { AT_ALL } from '../messageInput/suggestList/SuggestList';
-import type { TextMessageType } from '../types/messageType';
+import type { ChatType, TextMessageType, UIMessage } from '../types/messageType';
 import { eventHandler } from '../../eventHandler';
 import { BaseMessageType } from '../baseMessage/BaseMessage';
 import { NoticeMessageBody } from '../noticeMessage/NoticeMessage';
@@ -114,7 +115,7 @@ class MessageStore {
   }
 
   get currentCvsMsgs() {
-    const { conversationId, chatType } = this.currentCVS;
+    const { conversationId, conversationType: chatType } = this.currentCVS;
     if (!conversationId || !chatType) {
       console.warn('No specified conversation.');
       return [];
@@ -136,25 +137,20 @@ class MessageStore {
     this.currentCVS = currentCVS;
   }
 
-  sendMessage(
-    message:
-      | ChatSDK.MessageBody
-      | ChatSDK.ReadMsgBody
-      | ChatSDK.DeliveryMsgBody
-      | ChatSDK.ChannelMsgBody,
-  ) {
+  sendMessage(message: UIMessage) {
     if (!message) {
       throw new Error('no message');
     }
     // @ts-ignore
-    const { to, chatType } = message;
+    const to = message.conversationId;
+    const chatType = message.conversationType;
     // @ts-ignore
     message.bySelf = true;
     // @ts-ignore
-    message.mid = '';
-    message.from = this.rootStore.client?.context?.userId;
+    message.msgServerId = '';
+    message.from = readUserId(this.rootStore.client);
     // @ts-ignore
-    if (this.message.byId.get(message.id)?.status !== 'failed') {
+    if (this.message.byId.get(message.msgLocalId)?.status !== 'failed') {
       // @ts-ignore
       message.status = 'sending';
     }
@@ -168,13 +164,16 @@ class MessageStore {
       const ext = message.ext || {};
       let msgPreview = '';
       switch (this.repliedMessage.type) {
-        case 'txt':
-          msgPreview = this.repliedMessage.msg;
+        case 'text':
+          msgPreview =
+            this.repliedMessage.body && 'content' in this.repliedMessage.body
+              ? this.repliedMessage.body.content
+              : '';
           break;
-        case 'img':
+        case 'image':
           msgPreview = '[Image]';
           break;
-        case 'audio':
+        case 'voice':
           msgPreview = '[Voice]';
           break;
         case 'video':
@@ -192,11 +191,11 @@ class MessageStore {
       }
       ext.msgQuote = {
         // @ts-ignore
-        msgID: this.repliedMessage.mid || this.repliedMessage.id,
+        msgID: this.repliedMessage.msgServerId || this.repliedMessage.msgLocalId,
         msgPreview: msgPreview,
         msgSender:
           getMsgSenderNickname(this.repliedMessage as BaseMessageType) ||
-          this.rootStore?.client?.user,
+          readUserId(this.rootStore.client),
         msgType: this.repliedMessage.type,
       };
       message.ext = ext;
@@ -208,7 +207,8 @@ class MessageStore {
         parentId: currentThread.info?.parentId || currentThread.originalMessage.to,
       };
     }
-    const myInfo = this.rootStore.addressStore.appUsersInfo[this.rootStore.client.user] || {};
+    const myInfo =
+      this.rootStore.addressStore.appUsersInfo[readUserId(this.rootStore.client)] || {};
     //聊天室消息，在消息的ext里添加自己的信息
     if (chatType === 'chatRoom') {
       (message as TextMessageType).ext = {
@@ -226,7 +226,7 @@ class MessageStore {
         const groupItem = getGroupItemFromGroupsById(to);
         if (groupItem) {
           const memberIdx =
-            getGroupMemberIndexByUserId(groupItem, this.rootStore.client.user) ?? -1;
+            getGroupMemberIndexByUserId(groupItem, readUserId(this.rootStore.client)) ?? -1;
           if (memberIdx > -1) {
             const memberItem = groupItem?.members?.[memberIdx] || { userId: '', role: 'member' };
             myInfo.nickname = getGroupMemberNickName(memberItem);
@@ -241,11 +241,11 @@ class MessageStore {
         },
       };
     }
-    let msgWithById = this.message.byId.get(message.id);
+    let msgWithById = this.message.byId.get(message.msgLocalId);
     // @ts-ignore
     if (message.type != 'read' && message.type != 'delivery' && message.type != 'channel') {
       if (!msgWithById) {
-        this.setKeyValue(message.id, message);
+        this.setKeyValue(message.msgLocalId, message);
         msgWithById = message;
       }
     }
@@ -266,10 +266,9 @@ class MessageStore {
     if (this.repliedMessage != null) {
       this.setRepliedMessage(null);
     }
-    return this.rootStore.client
-      .send(message as unknown as ChatSDK.MessageBody)
-      .then((data: { serverMsgId: string }) => {
-        const msgWithById = this.message.byId.get(message.id);
+    return sendThroughClient(this.rootStore.client, message)
+      .then(sent => {
+        const msgWithById = this.message.byId.get(message.msgLocalId);
         if (chatType == 'chatRoom') {
           // @ts-ignore
           if (!this.message[chatType][to]) {
@@ -280,7 +279,7 @@ class MessageStore {
           } else {
             // 处理重发的消息，重发的消息不push
             // @ts-ignore
-            if (this.message.byId.get(message.id).status !== 'failed') {
+            if (this.message.byId.get(message.msgLocalId).status !== 'failed') {
               runInAction(() => {
                 // @ts-ignore
                 this.message[chatType][to].push(msgWithById);
@@ -293,44 +292,36 @@ class MessageStore {
         // @ts-ignore
         msg.status = 'sent';
         // @ts-ignore
-        msg.mid = data.serverMsgId;
+        msg.msgServerId = sent.msgServerId;
+        msg.sendStatus = 'sent';
         // this.message.byId[data.serverMsgId] = { ...msg };
 
-        if (message.type == 'combine') {
+        if (message.type == 'combine' && message.body && 'messageList' in message.body) {
           let level = 0;
-          //@ts-ignore
-          message.messageList.forEach(item => {
-            if (item.combineLevel > level) {
-              level = item.combineLevel;
+          message.body.messageList?.forEach(item => {
+            if ((item.combineLevel || 0) > level) {
+              level = item.combineLevel || 0;
             }
           });
-          //@ts-ignore
           msg.combineLevel = level + 1;
         }
-        if ((message as ChatSDK.ImgMsgBody).url) {
-          if (message.type === 'video') {
-            (msg as ChatSDK.VideoMsgBody).thumb = (message as ChatSDK.VideoMsgBody).thumb;
-          }
-          (msg as ChatSDK.ImgMsgBody).url = (message as ChatSDK.ImgMsgBody).url;
-          if (msg && (msg as ChatSDK.ImgMsgBody).file) {
-            // @ts-ignore
-            msg.file.url = (message as ChatSDK.ImgMsgBody).url || '';
-          }
+        if (sent.body) {
+          msg.body = sent.body;
         }
 
         runInAction(() => {
-          const msgWithById = this.message.byId.get(message.id) as ChatSDK.MessageBody;
-          this.setKeyValue(data.serverMsgId, msgWithById);
-          const newMsg = this.message.byId.get(message.id) as ChatSDK.MessageBody;
+          const msgWithById = this.message.byId.get(message.msgLocalId) as ChatSDK.MessageBody;
+          this.setKeyValue(sent.msgServerId, msgWithById);
+          const newMsg = this.message.byId.get(message.msgLocalId) as ChatSDK.MessageBody;
           // @ts-ignore
           newMsg.status = 'sent';
           // @ts-ignore
-          newMsg.mid = data.serverMsgId;
+          newMsg.msgServerId = sent.msgServerId;
           // @ts-ignore
-          // const i = this.message[chatType][to].indexOf(this.message.byId[message.id]);
+          // const i = this.message[chatType][to].indexOf(this.message.byId[message.msgLocalId]);
           // @ts-ignore
           const i = this.message[chatType][to]?.findIndex(item => {
-            if (item.id === data.serverMsgId || message.id === item.id) {
+            if (item.msgServerId === sent.msgServerId || message.msgLocalId === item.msgLocalId) {
               return true;
             }
           });
@@ -341,7 +332,7 @@ class MessageStore {
         // 更新会话last message
         let cvs: Conversation = this.rootStore.conversationStore.getConversation(
           // @ts-ignore
-          message.chatType,
+          message.conversationType,
           to,
         ) as unknown as Conversation;
         // 没有会话时创建会话, thread 不创建会话
@@ -351,7 +342,7 @@ class MessageStore {
         if (!cvs) {
           cvs = {
             // @ts-ignore
-            chatType: message.chatType,
+            conversationType: message.conversationType,
             conversationId: message.to,
             lastMessage: message as unknown as Conversation['lastMessage'],
             unreadCount: 0,
@@ -364,7 +355,7 @@ class MessageStore {
         eventHandler.dispatchSuccess('sendMessage');
       })
       .catch((error: ChatSDK.ErrorEvent) => {
-        this.updateMessageStatus(message.id, 'failed');
+        this.updateMessageStatus(message.msgLocalId, 'failed');
         eventHandler.dispatchError('sendMessage', error);
         // throw error;
       });
@@ -373,12 +364,13 @@ class MessageStore {
   receiveMessage(message: BaseMessageType) {
     const curCvs = this.rootStore.conversationStore.currentCvs;
     const conversationId = getCvsIdFromMessage(message);
+    const chatType = message.conversationType as ChatType;
     //@ts-ignore
     if (
       curCvs &&
-      curCvs.chatType === message.chatType &&
+      curCvs.conversationType === message.conversationType &&
       curCvs.conversationId === conversationId &&
-      message.chatType != 'chatRoom'
+      message.conversationType != 'chatRoom'
     ) {
       if (debounceTimer) {
         clearTimeout(debounceTimer);
@@ -392,8 +384,8 @@ class MessageStore {
       //@ts-ignore
       message.printed = false;
     }
-    this.setKeyValue(message.id, message);
-    if (message.from !== this.rootStore.client.user) {
+    this.setKeyValue(message.msgLocalId, message);
+    if (message.from !== readUserId(this.rootStore.client)) {
       // @ts-ignore
       message.bySelf = false;
     } else {
@@ -402,25 +394,25 @@ class MessageStore {
     }
 
     // @ts-ignore
-    if (message.broadcast) {
+    if (message.isBroadcast) {
       this.message.broadcast.push(message);
       return;
     }
     // @ts-ignore
-    if (!this.message[message.chatType][conversationId]) {
+    if (!this.message[chatType][conversationId]) {
       // @ts-ignore
-      this.message[message.chatType][conversationId] = [message];
+      this.message[chatType][conversationId] = [message];
     } else {
       const MAX_LENGTH = this.rootStore.initConfig.maxMessages || 200;
-      if (this.message[message.chatType][conversationId].length > MAX_LENGTH) {
-        this.message[message.chatType][conversationId].splice(
+      if (this.message[chatType][conversationId].length > MAX_LENGTH) {
+        this.message[chatType][conversationId].splice(
           0,
-          this.message[message.chatType][conversationId].length - MAX_LENGTH,
+          this.message[chatType][conversationId].length - MAX_LENGTH,
         );
-        // this.message[message.chatType][conversationId].shift();
-        resetCache(message.chatType, conversationId);
+        // this.message[chatType][conversationId].shift();
+        resetCache(chatType, conversationId);
       }
-      this.message[message.chatType][conversationId].push(message);
+      this.message[chatType][conversationId].push(message);
     }
     // 是当前会话的消息，并且是holding状态， unreadMessageCount +1
     if (this.holding && this.currentCVS.conversationId == conversationId) {
@@ -436,7 +428,7 @@ class MessageStore {
       return;
     }
     // @ts-ignore
-    if (message.chatType == 'chatRoom') {
+    if (message.conversationType == 'chatRoom') {
       // @ts-ignore
       const ext = message.ext || {};
       const senderInfo =
@@ -472,11 +464,11 @@ class MessageStore {
 
     const isCurrentCvs =
       // @ts-ignore
-      this.currentCVS.chatType == message.chatType &&
+      this.currentCVS.conversationType == message.conversationType &&
       this.currentCVS.conversationId == conversationId;
     let cvs: Conversation = this.rootStore.conversationStore.getConversation(
       // @ts-ignore
-      message.chatType,
+      message.conversationType,
       conversationId,
     ) as unknown as Conversation;
 
@@ -491,31 +483,30 @@ class MessageStore {
       });
       cvs = {
         // @ts-ignore
-        chatType: message.chatType,
+        conversationType: message.conversationType,
         conversationId: conversationId,
         lastMessage: message,
         unreadCount: isCurrentCvs ? 0 : 1,
-        name: name,
+        conversationName: name,
       };
       this.rootStore.conversationStore.addConversation(cvs);
       return;
     }
 
     // 更新最后一条消息，置顶
-    const lastTime = cvs.lastMessage?.time || 0;
-    // @ts-ignore
-    if (lastTime < message.time && !isCurrentCvs) {
+    const lastTime = cvs.lastMessage?.timestamp || 0;
+    if (lastTime < message.timestamp && !isCurrentCvs) {
       cvs.unreadCount = cvs.unreadCount + 1;
     }
     cvs.lastMessage = message;
     this.rootStore.conversationStore.topConversation({ ...cvs });
     // show at tag
-    if (!isCurrentCvs && message.type === 'txt') {
+    if (!isCurrentCvs && message.type === 'text') {
       const mentionList = message?.ext?.em_at_list;
-      if (mentionList && message.from !== this.rootStore.client.user) {
-        if (mentionList === AT_ALL || mentionList.includes(this.rootStore.client.user)) {
+      if (mentionList && message.from !== readUserId(this.rootStore.client)) {
+        if (mentionList === AT_ALL || mentionList.includes(readUserId(this.rootStore.client))) {
           this.rootStore.conversationStore.setAtType(
-            cvs.chatType,
+            cvs.conversationType,
             cvs.conversationId,
             mentionList === AT_ALL ? 'ALL' : 'ME',
           );
@@ -529,12 +520,10 @@ class MessageStore {
   }
 
   sendChannelAck(cvs: CurrentConversation) {
-    const channelMsg = chatSDK.message.create({
-      type: 'channel',
-      chatType: cvs.chatType,
-      to: cvs.conversationId,
+    return this.rootStore.client.chatManager.clearConversationUnreadMessageCount({
+      conversationId: cvs.conversationId,
+      conversationType: cvs.conversationType,
     });
-    return this.rootStore.client.send(channelMsg);
   }
 
   updateMessageStatus(msgId: string, status: string) {
@@ -550,9 +539,9 @@ class MessageStore {
         msg.status = status;
         let i: number;
         // @ts-ignore
-        const hasMsg = this.message[msg.chatType][conversationId]?.find((item, index) => {
+        const hasMsg = this.message[msg.conversationType][conversationId]?.find((item, index) => {
           // @ts-ignore
-          if (item.id == msgId || item.mid == msgId) {
+          if (item.msgLocalId == msgId || item.msgServerId == msgId) {
             i = index;
             return true;
           }
@@ -561,10 +550,10 @@ class MessageStore {
           return;
         }
         // @ts-ignore
-        // const i = this.message[msg.chatType][conversationId]?.indexOf(msg); // 聊天室没发送成功的消息不会存，会找不到这个会话或消息
+        // const i = this.message[msg.conversationType][conversationId]?.indexOf(msg); // 聊天室没发送成功的消息不会存，会找不到这个会话或消息
         // if (typeof i === 'undefined' || i == -1) return;
         // @ts-ignore
-        this.message[msg.chatType][conversationId].splice(i, 1, msg);
+        this.message[msg.conversationType][conversationId].splice(i, 1, msg);
         // this.message[chatType][to][i] = msg;
       });
     }, 10);
@@ -572,23 +561,23 @@ class MessageStore {
 
   addHistoryMsgs(cvs: CurrentConversation, msgs: any) {
     if (!cvs || !msgs.length) return;
-    if (!this.message[cvs.chatType]?.[cvs.conversationId]) {
-      this.message[cvs.chatType][cvs.conversationId] = msgs;
+    if (!this.message[cvs.conversationType]?.[cvs.conversationId]) {
+      this.message[cvs.conversationType][cvs.conversationId] = msgs;
     } else {
-      this.message[cvs.chatType][cvs.conversationId] = msgs.concat(
-        this.message[cvs.chatType]?.[cvs.conversationId] || [],
+      this.message[cvs.conversationType][cvs.conversationId] = msgs.concat(
+        this.message[cvs.conversationType]?.[cvs.conversationId] || [],
       );
     }
   }
 
   clearMessage(cvs: CurrentConversation) {
     if (!cvs) return;
-    this.rootStore.client.removeHistoryMessages({
-      targetId: cvs.conversationId,
-      chatType: cvs.chatType as 'singleChat' | 'groupChat',
-      beforeTimeStamp: Date.now(),
+    this.rootStore.client.chatManager.removeHistoryMessages({
+      conversationId: cvs.conversationId,
+      conversationType: cvs.conversationType as 'singleChat' | 'groupChat',
+      beforeTimestamp: Date.now(),
     });
-    this.message[cvs.chatType][cvs.conversationId] = [];
+    this.message[cvs.conversationType][cvs.conversationId] = [];
   }
 
   setRepliedMessage(message: ChatSDK.MessageBody | null) {
@@ -617,14 +606,14 @@ class MessageStore {
     });
 
     const _deleteMessage = (msgIds: string[]) => {
-      const messages = this.message[cvs.chatType][cvs.conversationId];
+      const messages = this.message[cvs.conversationType][cvs.conversationId];
       const filterMsgs = messages.filter(msg => {
         // @ts-ignore
-        return !msgIds.includes(msg.id) && !msgIds.includes(msg.mid);
+        return !msgIds.includes(msg.msgLocalId) && !msgIds.includes(msg.msgServerId);
         // return msg.id != messageId && msg.mid != messageId;
       });
       runInAction(() => {
-        this.message[cvs.chatType][cvs.conversationId] = filterMsgs;
+        this.message[cvs.conversationType][cvs.conversationId] = filterMsgs;
       });
     };
     // delete local message
@@ -632,17 +621,17 @@ class MessageStore {
       return _deleteMessage(localMsgIds);
     }
     // delete server message
-    return this.rootStore.client
+    return this.rootStore.client.chatManager
       .removeHistoryMessages({
-        targetId: cvs.conversationId,
-        chatType: cvs.chatType as 'singleChat' | 'groupChat',
+        conversationId: cvs.conversationId,
+        conversationType: cvs.conversationType as 'singleChat' | 'groupChat',
         messageIds: msgIds,
       })
       .then(() => {
         _deleteMessage(msgIds);
         const conversation: Conversation = this.rootStore.conversationStore.getConversation(
           // @ts-ignore
-          cvs.chatType,
+          cvs.conversationType,
           cvs.conversationId,
         ) as unknown as Conversation;
         // @ts-ignore
@@ -666,11 +655,11 @@ class MessageStore {
     }
     let conversation: Conversation = this.rootStore.conversationStore.getConversation(
       // @ts-ignore
-      cvs.chatType,
+      cvs.conversationType,
       cvs.conversationId,
     ) as unknown as Conversation;
 
-    if (!conversation && cvs.chatType == 'groupChat') {
+    if (!conversation && cvs.conversationType == 'groupChat') {
       conversation = this.rootStore.conversationStore.getConversation(
         // @ts-ignore
         'chatRoom',
@@ -701,7 +690,7 @@ class MessageStore {
       }
       // remove pinned message when recall message
       this.rootStore.pinnedMessagesStore.deletePinnedMessage(
-        conversation.chatType,
+        conversation.conversationType,
         conversation.conversationId,
         messageId,
       );
@@ -710,12 +699,11 @@ class MessageStore {
     }
 
     // mySelf recall the message
-    return this.rootStore.client
+    return this.rootStore.client.chatManager
       .recallMessage({
-        chatType: cvs.chatType,
-        to: cvs.conversationId,
-        mid: messageId,
-        isChatThread,
+        conversationId: cvs.conversationId,
+        conversationType: cvs.conversationType,
+        messageId,
       })
       .then(() => {
         const messages = getMessages(cvs);
@@ -735,7 +723,7 @@ class MessageStore {
           this.rootStore.conversationStore.modifyConversation(conversation);
           // remove pinned message when recall message
           this.rootStore.pinnedMessagesStore.deletePinnedMessage(
-            conversation.chatType,
+            conversation.conversationType,
             conversation.conversationId,
             messageId,
           );
@@ -749,7 +737,7 @@ class MessageStore {
 
   addReaction(cvs: CurrentConversation, messageId: string, emoji: string) {
     if (!cvs || !messageId || !emoji) return;
-    return this.rootStore.client
+    return this.rootStore.client.chatManager
       .addReaction({
         messageId,
         reaction: emoji,
@@ -764,13 +752,13 @@ class MessageStore {
             if (reaction) {
               reaction.count += 1;
               reaction.isAddedBySelf = true;
-              reaction.userList.unshift(this.rootStore.client.user);
+              reaction.userList.unshift(readUserId(this.rootStore.client));
             } else {
               const newAction = {
                 count: 1,
                 isAddedBySelf: true,
                 reaction: emoji,
-                userList: [this.rootStore.client.user],
+                userList: [readUserId(this.rootStore.client)],
               };
               if (Array.isArray((message as BaseMessageType).reactions)) {
                 // @ts-ignore
@@ -786,7 +774,7 @@ class MessageStore {
         //   // @ts-ignore
         //   return msg.id != messageId && msg.mid != messageId;
         // });
-        // this.message[cvs.chatType][cvs.conversationId] = filterMsgs;
+        // this.message[cvs.conversationType][cvs.conversationId] = filterMsgs;
         eventHandler.dispatchSuccess('addReaction');
       })
       .catch((err: ChatSDK.ErrorEvent) => {
@@ -798,8 +786,8 @@ class MessageStore {
     if (!cvs || !messageId || !emoji) {
       throw new Error('deleteReaction params error');
     }
-    return this.rootStore.client
-      .deleteReaction({
+    return this.rootStore.client.chatManager
+      .removeReaction({
         messageId,
         reaction: encodeURIComponent(emoji),
       })
@@ -818,7 +806,7 @@ class MessageStore {
                 1,
               );
             }
-            const index = reaction.userList?.indexOf(this.rootStore.client.user);
+            const index = reaction.userList?.indexOf(readUserId(this.rootStore.client));
             if (index > -1) {
               reaction.userList.splice(index, 1);
             }
@@ -848,7 +836,8 @@ class MessageStore {
         reactions.forEach((item: ReactionData) => {
           if (item.op) {
             item.isAddedBySelf = !!item?.op?.find(
-              op => op.operator === this.rootStore.client.user && op.reactionType === 'create',
+              op =>
+                op.operator === readUserId(this.rootStore.client) && op.reactionType === 'create',
             );
           }
         });
@@ -861,7 +850,7 @@ class MessageStore {
             reaction.userList = item.userList;
             reaction.op = item.op;
             item?.op?.forEach(op => {
-              if (op.operator === this.rootStore.client.user) {
+              if (op.operator === readUserId(this.rootStore.client)) {
                 if (op.reactionType === 'create') {
                   reaction.isAddedBySelf = true;
                 } else {
@@ -873,7 +862,8 @@ class MessageStore {
             (message as BaseMessageType).reactions = [...message.reactions];
           } else {
             item.isAddedBySelf = !!item?.op?.find(
-              op => op.operator === this.rootStore.client.user && op.reactionType === 'create',
+              op =>
+                op.operator === readUserId(this.rootStore.client) && op.reactionType === 'create',
             );
             // @ts-ignore
             message.reactions.push(item);
@@ -885,21 +875,20 @@ class MessageStore {
 
   getReactionUserList(cvs: CurrentConversation, messageId: string, reaction: string) {
     if (!cvs || !messageId) return;
-    return this.rootStore.client
+    return this.rootStore.client.chatManager
       .getReactionDetail({
         messageId,
         reaction,
         pageSize: 100,
       })
-      .then((data: ChatSDK.AsyncResult<ChatSDK.GetReactionDetailResult>) => {
-        const reactionData = data.data;
+      .then(reactionData => {
         const messages = getMessages(cvs);
         const messageIndex = getMessageIndex(messages, messageId);
         if (!reactionData) return;
         if (messageIndex > -1) {
           const message = messages[messageIndex];
           // @ts-ignore
-          message.reactions.userList = reactionData.userList;
+          message.reactions.userList = reactionData.reactionUsers.map(user => user.userId);
         }
         eventHandler.dispatchSuccess('getReactionDetail');
       })
@@ -917,22 +906,24 @@ class MessageStore {
     return new Promise((res, rej) => {
       if (messageIndex > -1) {
         const currentMsg = messages[messageIndex];
-        if (currentMsg.type !== 'txt') {
+        if (currentMsg.type !== 'text' || !('content' in currentMsg.body)) {
           rej(false);
-          return console.warn('message type is not txt');
+          return console.warn('message type is not text');
         }
-        this.rootStore.client
+        const sdkMessage = this.rootStore.client.chatManager.createTextMessage({
+          conversationId: cvs.conversationId,
+          conversationType: cvs.conversationType,
+          content: currentMsg.body.content,
+        });
+        this.rootStore.client.chatManager
           .translateMessage({
-            text: currentMsg.msg,
-            languages: [language],
+            message: sdkMessage,
+            targetLanguages: [language],
           })
           .then(data => {
-            if (data.type == 0) {
-              // @ts-ignore
-              const translations = data.data[0]?.translations;
-              // @ts-ignore
-              currentMsg.translations = translations;
-            }
+            currentMsg.body.translations = Object.fromEntries(
+              data.translations.map(item => [item.to, item.text]),
+            );
             res(true);
             eventHandler.dispatchSuccess('translateMessage');
           })
@@ -949,30 +940,33 @@ class MessageStore {
     msg: ChatSDK.ModifiedEventMessage,
     isReceivedModify?: boolean,
   ) {
-    if (msg.chatType !== 'chatRoom') {
+    if (msg.conversationType !== 'chatRoom') {
       let cvsId = '';
       if (isReceivedModify) {
-        cvsId = msg.chatType === 'groupChat' ? msg.to : msg.from || '';
+        cvsId = msg.conversationType === 'groupChat' ? msg.to : msg.from || '';
       } else {
         cvsId = msg.to;
       }
-      this.rootStore.pinnedMessagesStore.modifyPinnedMessage(msg.chatType, cvsId, msg);
-      const msgIndex = this.message[msg.chatType][cvsId].findIndex(
+      const chatType = msg.conversationType as ChatType;
+      this.rootStore.pinnedMessagesStore.modifyPinnedMessage(chatType, cvsId, msg);
+      const msgIndex = this.message[chatType][cvsId].findIndex(
         //@ts-ignore
-        msgItem => msgItem.id === messageId || msgItem.mid === messageId,
+        msgItem => msgItem.msgLocalId === messageId || msgItem.msgServerId === messageId,
       );
       if (msgIndex > -1) {
-        const msgItem = this.message[msg.chatType][cvsId][msgIndex];
-        if (msg.type === 'txt' && msgItem.type === 'txt') {
-          msgItem.msg = msg.msg;
+        const msgItem = this.message[chatType][cvsId][msgIndex];
+        if (
+          msg.type === 'text' &&
+          msgItem.type === 'text' &&
+          'content' in msg.body &&
+          'content' in msgItem.body
+        ) {
+          msgItem.body = { ...msgItem.body, content: msg.body.content };
           msgItem.modifiedInfo = msg.modifiedInfo;
-          // delete translations when message was edited
-          msgItem.translations = undefined;
         }
         if (msg.type === 'custom' && msgItem.type === 'custom') {
-          msgItem.customEvent = msg.customEvent;
+          msgItem.body = msg.body;
           msgItem.modifiedInfo = msg.modifiedInfo;
-          msgItem.customExts = msg.customExts;
           msgItem.ext = msg.ext;
         }
       }
@@ -984,13 +978,28 @@ class MessageStore {
       throw new Error('modifyServerMessage params error');
     }
     const { client } = this.rootStore;
-    return client
+    return client.chatManager
       .modifyMessage({
+        conversationId: msg.conversationId,
+        conversationType: msg.conversationType,
         messageId,
-        modifiedMessage: msg,
+        message: {
+          type: 'text',
+          body: { content: msg.body && 'content' in msg.body ? msg.body.content : '' },
+          ext: msg.ext,
+        },
       })
-      .then(res => {
-        this.modifyLocalMessage(messageId, res.message as ChatSDK.ExcludeAckMessageBody);
+      .then(sent => {
+        const content =
+          sent.body && 'content' in sent.body
+            ? (sent.body.content as string)
+            : msg.body && 'content' in msg.body
+            ? msg.body.content
+            : '';
+        this.modifyLocalMessage(messageId, {
+          ...msg,
+          body: { ...(msg.body || {}), content },
+        });
         eventHandler.dispatchSuccess('modifyMessage');
       })
       .catch(err => {
@@ -1005,27 +1014,24 @@ class MessageStore {
       selectedMessage: (ChatSDK.MessageBody | NoticeMessageBody)[];
     },
   ) {
-    this.selectedMessage[cvs.chatType as 'singleChat' | 'groupChat'][cvs.conversationId] =
+    this.selectedMessage[cvs.conversationType as 'singleChat' | 'groupChat'][cvs.conversationId] =
       selectedData;
   }
 
   setTyping(cvs: CurrentConversation, typing: boolean) {
-    if (cvs.chatType !== 'singleChat') return console.warn('typing is only for singleChat');
+    if (cvs.conversationType !== 'singleChat') return console.warn('typing is only for singleChat');
 
     this.typing[cvs.conversationId] = typing;
   }
 
   sendTypingCmd(cvs: CurrentConversation) {
-    const option = {
-      chatType: cvs.chatType,
-      to: cvs.conversationId,
-      type: 'cmd' as const,
-      isChatThread: false,
+    const msg = this.rootStore.client.chatManager.createCmdMessage({
+      conversationId: cvs.conversationId,
+      conversationType: cvs.conversationType,
       action: 'TypingBegin',
-    };
-    const msg = chatSDK.message.create(option);
-    this.rootStore.client
-      .send(msg)
+      isChatThread: false,
+    });
+    sendThroughClient(this.rootStore.client, msg)
       .then(() => {
         // console.log('send cmd success');
       })
@@ -1051,13 +1057,11 @@ class MessageStore {
       return console.error(`Invalid parameter, messageId: ${messageId}, to: ${to}`);
     }
 
-    const readMsg = chatSDK.message.create({
-      type: 'read',
-      chatType: 'singleChat',
-      to: to,
-      id: messageId,
+    return this.rootStore.client.chatManager.sendMessageReadReceipts({
+      conversationId: to,
+      conversationType: 'singleChat',
+      messageIds: [messageId],
     });
-    this.rootStore.client.send(readMsg);
   }
 
   clear() {

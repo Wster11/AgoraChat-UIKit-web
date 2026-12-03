@@ -1,6 +1,6 @@
 import { observable, action, makeObservable, runInAction } from 'mobx';
 import { getStore } from './index';
-import { ChatSDK } from '../SDK';
+import { ChatSDK, readUserId } from '../SDK';
 import { getGroupItemIndexFromGroupsById, getGroupMemberIndexByUserId } from '../../module/utils';
 import { getUsersInfo, checkCharacter } from '../utils';
 import { pinyin } from 'pinyin-pro';
@@ -38,10 +38,11 @@ export interface GroupItem extends ChatSDK.BaseGroupInfo {
   avatarUrl?: string;
 }
 
-export type AppUserInfo = Partial<Record<ChatSDK.ConfigurableKey, any>> & {
+export type AppUserInfo = {
   userId: string;
   isOnline?: boolean;
   presenceExt?: string;
+  [key: string]: any;
 };
 
 export type ChatroomInfo = ChatSDK.GetChatRoomDetailsResult & {
@@ -131,7 +132,7 @@ class AddressStore {
   }
   setContactRemark(userId: string, remark: string) {
     const rootStore = getStore();
-    rootStore.client
+    rootStore.client.contactManager
       .setContactRemark({
         userId,
         remark,
@@ -145,7 +146,7 @@ class AddressStore {
             return item;
           });
           if (rootStore.conversationStore.currentCvs.conversationId === userId) {
-            rootStore.conversationStore.currentCvs.name = remark;
+            rootStore.conversationStore.currentCvs.conversationName = remark;
           }
         });
         eventHandler.dispatchSuccess('setContactRemark');
@@ -156,8 +157,8 @@ class AddressStore {
   }
   deleteContact(userId: string) {
     const rootStore = getStore();
-    rootStore.client
-      .deleteContact(userId)
+    rootStore.client.contactManager
+      .deleteContact({ userId })
       .then(() => {
         this.deleteContactFromContactList(userId);
         eventHandler.dispatchSuccess('deleteContact');
@@ -236,7 +237,7 @@ class AddressStore {
       item => item.conversationId === groupId,
     );
     if (conversation) {
-      conversation.avatarUrl = avatar;
+      conversation.conversationAvatar = avatar;
       rootStore.conversationStore.modifyConversation(conversation);
     }
   }
@@ -303,7 +304,7 @@ class AddressStore {
     attributes: ChatSDK.MemberAttributes,
   ) => {
     const rootStore = getStore();
-    rootStore.client
+    rootStore.client.groupManager
       .setGroupMemberAttributes({
         groupId,
         userId,
@@ -408,11 +409,11 @@ class AddressStore {
       const muteList = this.chatroom[idx].muteList || [];
       if (muteList.includes(userId)) return Promise.resolve();
     }
-    return rootStore.client
-      .muteChatRoomMember({
+    return rootStore.client.chatRoomManager
+      .muteMembers({
         chatRoomId: chatroomId,
-        username: userId, //message.from as string,
-        muteDuration: muteDuration || 60 * 60 * 24 * 30,
+        userIds: [userId],
+        duration: muteDuration || 60 * 60 * 24 * 30,
       })
       .then(res => {
         this.addUserToMuteList(chatroomId, userId);
@@ -426,10 +427,10 @@ class AddressStore {
   getChatroomMuteList = (chatroomId: string) => {
     if (!chatroomId) throw 'chatroomId is empty';
     const rootStore = getStore();
-    return rootStore.client
-      .getChatRoomMutelist({ chatRoomId: chatroomId })
+    return rootStore.client.chatRoomManager
+      .getMuteList({ chatRoomId: chatroomId })
       .then(res => {
-        const muteList = res.data?.map(item => item.user) || [];
+        const muteList = res.map(item => item.user.userId) || [];
         this.setChatroomMuteList(chatroomId, muteList);
         eventHandler.dispatchSuccess('getChatRoomMutelist');
       })
@@ -441,10 +442,10 @@ class AddressStore {
   unmuteChatRoomMember = (chatroomId: string, userId: string) => {
     if (!chatroomId || !userId) throw 'chatroomId or userId is empty';
     const rootStore = getStore();
-    return rootStore.client
-      .unmuteChatRoomMember({
+    return rootStore.client.chatRoomManager
+      .unmuteMembers({
         chatRoomId: chatroomId,
-        username: userId, //message.from as string,
+        userIds: [userId],
       })
       .then(res => {
         this.removeUserFromMuteList(chatroomId, userId);
@@ -475,10 +476,10 @@ class AddressStore {
 
   removerChatroomMember = (chatroomId: string, userId: string) => {
     const rootStore = getStore();
-    rootStore.client
-      .removeChatRoomMember({
+    rootStore.client.chatRoomManager
+      .removeMembers({
         chatRoomId: chatroomId,
-        username: userId,
+        userIds: [userId],
       })
       .then(() => {
         const idx = this.chatroom.findIndex(item => item.id === chatroomId);
@@ -498,25 +499,30 @@ class AddressStore {
     this.searchList = searchList;
   }
   getSilentModeForConversations(
-    cvs: { conversationId: string; chatType: 'singleChat' | 'groupChat' }[],
+    cvs: { conversationId: string; conversationType: 'singleChat' | 'groupChat' }[],
   ) {
     if (!cvs || cvs.length == 0) {
       return;
     }
-    const cvsList = cvs.map(item => {
-      return {
-        id: item.conversationId,
-        type: item.chatType,
-      };
-    });
     const rootStore = getStore();
-    rootStore.client
-      .getSilentModeForConversations({
-        conversationList: cvsList,
+    rootStore.client.pushManager
+      .getConversationSilentModes({
+        conversationList: cvs.map(item => ({
+          conversationId: item.conversationId,
+          conversationType: item.conversationType,
+        })),
       })
-      .then((res: any) => {
-        const userSetting = res.data.user;
-        const groupSetting = res.data.group;
+      .then(res => {
+        const userSetting: Record<string, { type?: string }> = {};
+        const groupSetting: Record<string, { type?: string }> = {};
+        res.conversations.forEach(item => {
+          const setting = { type: item.rule.remindType };
+          if (item.conversationType === 'groupChat') {
+            groupSetting[item.conversationId] = setting;
+          } else {
+            userSetting[item.conversationId] = setting;
+          }
+        });
         runInAction(() => {
           this.contacts.forEach(item => {
             if (userSetting[item.userId] && userSetting[item.userId]?.type == 'NONE') {
@@ -542,16 +548,16 @@ class AddressStore {
   }
 
   setSilentModeForConversationSync(
-    cvs: { conversationId: string; chatType: 'singleChat' | 'groupChat' },
+    cvs: { conversationId: string; conversationType: 'singleChat' | 'groupChat' },
     silent: boolean,
   ) {
-    if (cvs.chatType === 'singleChat') {
+    if (cvs.conversationType === 'singleChat') {
       this.contacts.forEach(item => {
         if (item.userId === cvs.conversationId) {
           item.silent = silent;
         }
       });
-    } else if (cvs.chatType === 'groupChat') {
+    } else if (cvs.conversationType === 'groupChat') {
       this.groups.forEach(item => {
         if (item.groupid === cvs.conversationId) {
           item.silent = silent;
@@ -560,18 +566,18 @@ class AddressStore {
     }
   }
   setSilentModeForConversation(
-    cvs: { conversationId: string; chatType: 'singleChat' | 'groupChat' },
+    cvs: { conversationId: string; conversationType: 'singleChat' | 'groupChat' },
     silent: boolean,
   ) {
     const rootStore = getStore();
     if (silent) {
-      rootStore.client
-        .setSilentModeForConversation({
+      rootStore.client.pushManager
+        .setConversationSilentMode({
           conversationId: cvs.conversationId,
-          type: cvs.chatType as ChatSDK.CONVERSATIONTYPE,
-          options: {
-            paramType: 0,
-            remindType: (cvs.chatType == 'groupChat' ? 'AT' : 'NONE') as ChatSDK.SILENTMODETYPE,
+          conversationType: cvs.conversationType,
+          rule: {
+            mode: 'REMIND_TYPE',
+            remindType: cvs.conversationType == 'groupChat' ? 'AT' : 'NONE',
           },
         })
         .then((res: any) => {
@@ -583,10 +589,10 @@ class AddressStore {
           eventHandler.dispatchError('setSilentModeForConversation', error);
         });
     } else {
-      rootStore.client
-        .clearRemindTypeForConversation({
+      rootStore.client.pushManager
+        .clearConversationRemindType({
           conversationId: cvs.conversationId,
-          type: cvs.chatType as ChatSDK.CONVERSATIONTYPE,
+          conversationType: cvs.conversationType,
         })
         .then((res: any) => {
           rootStore.conversationStore.setSilentModeForConversationSync(cvs, false);
@@ -602,21 +608,21 @@ class AddressStore {
 
   getGroupInfo(groupId: string) {
     const rootStore = getStore();
-    rootStore.client
+    rootStore.client.groupManager
       .getGroupInfo({
         groupId: groupId,
       })
-      .then(res => {
+      .then(group => {
         runInAction(() => {
           const found = this.groups.filter(item => item.groupid === groupId);
           if (found.length === 0) {
             this.groups.push({
-              info: res.data?.[0],
+              info: group,
               groupid: groupId,
-              groupname: res.data?.[0].name || '',
+              groupname: group.name || '',
             });
           } else {
-            found[0].info = res.data?.[0];
+            found[0].info = group;
           }
         });
 
@@ -629,10 +635,10 @@ class AddressStore {
 
   modifyGroup(groupId: string, groupName: string, description: string) {
     const rootStore = getStore();
-    rootStore.client
-      .modifyGroup({
+    rootStore.client.groupManager
+      .updateGroupInfo({
         groupId,
-        groupName,
+        name: groupName,
         description,
       })
       .then(() => {
@@ -646,10 +652,10 @@ class AddressStore {
                 item.info.name = groupName;
               }
               if (rootStore.conversationStore.currentCvs.conversationId === groupId) {
-                rootStore.conversationStore.currentCvs.name = groupName;
+                rootStore.conversationStore.currentCvs.conversationName = groupName;
               }
               if (rootStore.messageStore.currentCVS.conversationId === groupId) {
-                rootStore.messageStore.currentCVS.name = groupName;
+                rootStore.messageStore.currentCVS.conversationName = groupName;
               }
             });
           }
@@ -658,7 +664,7 @@ class AddressStore {
           return item.conversationId === groupId;
         });
         if (conversation) {
-          conversation.name = groupName;
+          conversation.conversationName = groupName;
         }
         conversation && rootStore.conversationStore.modifyConversation(conversation);
         eventHandler.dispatchSuccess('modifyGroup');
@@ -670,7 +676,7 @@ class AddressStore {
 
   destroyGroup(groupId: string) {
     const rootStore = getStore();
-    rootStore.client
+    rootStore.client.groupManager
       .destroyGroup({
         groupId,
       })
@@ -680,7 +686,7 @@ class AddressStore {
         });
 
         rootStore.conversationStore.deleteConversation({
-          chatType: 'groupChat',
+          conversationType: 'groupChat',
           conversationId: groupId,
         });
         eventHandler.dispatchSuccess('destroyGroup');
@@ -692,7 +698,7 @@ class AddressStore {
 
   leaveGroup(groupId: string) {
     const rootStore = getStore();
-    rootStore.client
+    rootStore.client.groupManager
       .leaveGroup({
         groupId,
       })
@@ -703,7 +709,7 @@ class AddressStore {
         });
 
         rootStore.conversationStore.deleteConversation({
-          chatType: 'groupChat',
+          conversationType: 'groupChat',
           conversationId: groupId,
         });
         eventHandler.dispatchSuccess('leaveGroup');
@@ -715,8 +721,8 @@ class AddressStore {
 
   addContact(userId: string) {
     const rootStore = getStore();
-    rootStore.client
-      .addContact(userId, '')
+    rootStore.client.contactManager
+      .addContact({ userId, message: '' })
       .then(() => {
         eventHandler.dispatchSuccess('addContact');
       })
@@ -739,7 +745,7 @@ class AddressStore {
 
   acceptContactInvite(userId: string) {
     const rootStore = getStore();
-    rootStore.client.acceptContactInvite(userId);
+    rootStore.client.contactManager.acceptContactInvite({ userId });
     this.requests.forEach(item => {
       if (item.from === userId) {
         item.requestStatus = 'accepted';
@@ -764,25 +770,23 @@ class AddressStore {
       return rootStore.addressStore.appUsersInfo?.[item]?.nickname || item;
     });
     groupnameArr.unshift(
-      rootStore.addressStore.appUsersInfo?.[rootStore.client.user]?.nickname ||
-        rootStore.client.user,
+      rootStore.addressStore.appUsersInfo?.[readUserId(rootStore.client)]?.nickname ||
+        readUserId(rootStore.client),
     );
     const groupName = groupnameArr.join('、');
 
-    rootStore.client
+    rootStore.client.groupManager
       .createGroup({
-        data: {
-          groupname: groupName,
-          members,
-          desc: groupName,
-          public: false,
-          approval: false,
-          allowinvites: true,
-          inviteNeedConfirm: false,
-          maxusers: 1000,
-        },
+        name: groupName,
+        description: groupName,
+        memberIds: members,
+        public: false,
+        joinApprovalRequired: false,
+        allowInvites: true,
+        inviteNeedConfirm: false,
+        maxMembers: 1000,
       })
-      .then((res: ChatSDK.AsyncResult<ChatSDK.CreateGroupResult>) => {
+      .then(res => {
         runInAction(() => {
           const groupMembers = members.map(item => {
             return {
@@ -791,7 +795,7 @@ class AddressStore {
             };
           });
           groupMembers.push({
-            userId: rootStore.client.user,
+            userId: readUserId(rootStore.client),
             role: 'owner',
           });
           let initial = '#';
@@ -803,7 +807,7 @@ class AddressStore {
 
           this.groups.push({
             disabled: false,
-            groupid: res.data?.groupid || '',
+            groupid: res.groupId || '',
             initial: initial,
             name: groupName,
             groupname: groupName,
@@ -812,17 +816,17 @@ class AddressStore {
         });
 
         rootStore.conversationStore.addConversation({
-          chatType: 'groupChat',
-          conversationId: res.data?.groupid || '',
-          name: groupName,
+          conversationType: 'groupChat',
+          conversationId: res.groupId || '',
+          conversationName: groupName,
           lastMessage: {} as any,
           unreadCount: 0,
           // avatarUrl: group?.avatarUrl,
         });
         rootStore.conversationStore.setCurrentCvs({
-          chatType: 'groupChat',
-          conversationId: res.data?.groupid || '',
-          name: groupName,
+          conversationType: 'groupChat',
+          conversationId: res.groupId || '',
+          conversationName: groupName,
         });
         eventHandler.dispatchSuccess('createGroup');
       })
@@ -833,10 +837,10 @@ class AddressStore {
 
   inviteToGroup(groupId: string, userIds: string[]) {
     const rootStore = getStore();
-    rootStore.client
+    rootStore.client.groupManager
       .inviteUsersToGroup({
         groupId: groupId,
-        users: userIds,
+        userIds,
       })
       .then(res => {
         // 直接将用户加入群组， 然后在群组成员列表添加这个用户
@@ -859,10 +863,10 @@ class AddressStore {
   }
   removeGroupMembers(groupId: string, userIds: string[]) {
     const rootStore = getStore();
-    rootStore.client
+    rootStore.client.groupManager
       .removeGroupMembers({
         groupId: groupId,
-        users: userIds,
+        userIds,
       })
       .then(res => {
         // 直接移除成员，然后在成员列表删除这个user
@@ -895,7 +899,7 @@ class AddressStore {
   }
   changeGroupOwner(groupId: string, newOwner: string) {
     const rootStore = getStore();
-    rootStore.client
+    rootStore.client.groupManager
       .changeGroupOwner({
         groupId: groupId,
         newOwner: newOwner,
@@ -914,13 +918,11 @@ class AddressStore {
 
   getBlockList() {
     const rootStore = getStore();
-    rootStore.client
+    rootStore.client.contactManager
       .getBlocklist()
-      .then(res => {
+      .then(users => {
         runInAction(() => {
-          if (res.data) {
-            this.blockList = res.data;
-          }
+          this.blockList = users.map(user => user.userId);
         });
         eventHandler.dispatchSuccess('getBlockList');
       })
@@ -931,9 +933,9 @@ class AddressStore {
 
   addUsersToBlocklist(userIdList: string[]) {
     const rootStore = getStore();
-    rootStore.client
+    rootStore.client.contactManager
       .addUsersToBlocklist({
-        name: userIdList,
+        userIds: userIdList,
       })
       .then(res => {
         runInAction(() => {
@@ -949,9 +951,9 @@ class AddressStore {
 
   removeUserFromBlocklist(userIdList: string[]) {
     const rootStore = getStore();
-    rootStore.client
+    rootStore.client.contactManager
       .removeUserFromBlocklist({
-        name: userIdList,
+        userIds: userIdList,
       })
       .then(res => {
         runInAction(() => {
@@ -966,14 +968,14 @@ class AddressStore {
 
   publishPresence(description: string) {
     const rootStore = getStore();
-    rootStore.client
+    rootStore.client.presenceManager
       .publishPresence({
-        description,
+        customStatus: description,
       })
       .then(res => {
         runInAction(() => {
-          this.appUsersInfo[rootStore.client.user] = {
-            ...this.appUsersInfo[rootStore.client.user],
+          this.appUsersInfo[readUserId(rootStore.client)] = {
+            ...this.appUsersInfo[readUserId(rootStore.client)],
             presenceExt: description,
           };
         });

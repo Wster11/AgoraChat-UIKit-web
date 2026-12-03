@@ -1,5 +1,6 @@
 import { useCallback, useEffect, MutableRefObject, useContext } from 'react';
-import { ChatSDK } from 'module/SDK';
+import { ChatSDK, readUserId } from 'module/SDK';
+import { fromSdkMessage } from '../sdkMessage';
 import { RootContext } from '../store/rootContext';
 import { useClient } from './useClient';
 import { getStore } from '../store';
@@ -18,121 +19,82 @@ const useEventHandler = (props: ProviderProps) => {
   const { useUserInfo } = initConfig;
 
   useEffect(() => {
-    client?.addEventHandler?.('UIKitMessage', {
-      onTextMessage: message => {
-        messageStore.receiveMessage(message);
-      },
-      onImageMessage: message => {
-        messageStore.receiveMessage(message);
-      },
-      onFileMessage: message => {
-        messageStore.receiveMessage(message);
-      },
-      onAudioMessage: message => {
-        messageStore.receiveMessage(message);
-      },
-      onVideoMessage: message => {
-        messageStore.receiveMessage(message);
-      },
-      onLocationMessage: message => {
-        messageStore.receiveMessage(message);
-      },
-      onCmdMessage: message => {
-        const conversationId = getCvsIdFromMessage(message as BaseMessageType);
-
+    const receive = (message: Parameters<typeof fromSdkMessage>[0]) => {
+      const localMessage = fromSdkMessage(message);
+      if (localMessage.type === 'cmd') {
+        const conversationId = getCvsIdFromMessage(localMessage as BaseMessageType);
         const cvs = {
-          chatType: message.chatType,
-          conversationId: conversationId,
+          conversationType: localMessage.conversationType,
+          conversationId,
         };
-        const { action } = message;
-        switch (action) {
+        switch (localMessage.action) {
           case 'TypingBegin':
             messageStore.setTyping(cvs, true);
-            break;
+            return;
           case 'TypingEnd':
             messageStore.setTyping(cvs, false);
-            break;
+            return;
           default:
-            messageStore.receiveMessage(message);
             break;
         }
-      },
-      onCustomMessage: message => {
-        messageStore.receiveMessage(message);
-      },
+      }
+      messageStore.receiveMessage(localMessage);
+    };
 
-      onReceivedMessage: message => {
-        messageStore.updateMessageStatus(message.mid, 'sent');
-        // messageStore.receiveMessage(message);
-      },
-      onDeliveredMessage: message => {
-        messageStore.updateMessageStatus(message.mid as string, 'received');
-        // messageStore.receiveMessage(message);
-        // messageStore.updateMessageStatus();
-      },
-      onReadMessage: message => {
-        messageStore.updateMessageStatus(message.mid as string, 'read');
-      },
-      onChannelMessage: message => {
-        const { chatType, from = '' } = message;
-        if (chatType === 'singleChat') {
-          setTimeout(() => {
-            rootStore.messageStore.message?.[chatType]?.[from]
-              ?.filter(message => {
-                return (
-                  //@ts-ignore
-                  message.status === 'received' &&
-                  message.type != 'audio' &&
-                  message.type != 'video' &&
-                  message.type != 'file' &&
-                  message.type != 'combine'
-                );
-              })
-              .forEach(receivedMessage => {
-                // @ts-ignore
-                messageStore.updateMessageStatus(receivedMessage.mid || receivedMessage.id, 'read');
-              });
-          }, 10);
-        }
-      },
-      onRecallMessage: message => {
-        let chatType: 'singleChat' | 'groupChat' | 'chatRoom' = 'singleChat';
-        let conversationId = message.from == rootStore.client.user ? message.to : message.from;
-        if (message.to.length == 15 && Number(message.to) > 0) {
-          chatType = 'groupChat';
-          conversationId = message.to;
-        }
-        messageStore.recallMessage(
-          {
-            chatType, // TODO: 'singleChat' | 'groupChat'
-            conversationId,
-          },
-          message.mid,
-        );
-      },
-
+    client?.addEventHandler?.('UIKitConnection', {
       onConnected: () => {
         rootStore.setLoginState(true);
       },
       onDisconnected: () => {
         rootStore.setLoginState(false);
       },
+    });
 
-      onReactionChange: data => {
-        const conversationId = getCvsIdFromMessage(data as unknown as BaseMessageType);
-
-        const cvs = {
-          chatType: data.chatType,
-          conversationId: conversationId,
-        };
-        rootStore.messageStore.updateReactions(cvs, data.messageId, data.reactions);
+    client.chatManager?.addEventHandler('UIKitMessage', {
+      onMessage: receive,
+      onMessageDelivered: message => {
+        messageStore.updateMessageStatus(message.messageId, 'received');
       },
-      onModifiedMessage: message => {
-        getStore().messageStore.modifyLocalMessage(message.id, message, true);
+      onMessageReadReceipts: receipts => {
+        receipts.forEach(receipt => {
+          receipt.messageIds.forEach(messageId => {
+            messageStore.updateMessageStatus(messageId, 'read');
+          });
+        });
       },
-      onMessagePinEvent: message => {
-        const { messageId, conversationType, conversationId, operation, time, operatorId } =
+      onMessageRecalled: message => {
+        messageStore.recallMessage(
+          {
+            conversationType: message.conversationType,
+            conversationId: message.conversationId,
+          },
+          message.messageId,
+        );
+      },
+      onReactionChanged: data => {
+        rootStore.messageStore.updateReactions(
+          {
+            conversationType: data.conversationType,
+            conversationId: data.conversationId,
+          },
+          data.messageId,
+          data.reactions as any,
+        );
+      },
+      onMessageUpdated: event => {
+        const localMessage = fromSdkMessage({
+          ...event.message,
+          conversationId: event.conversationId,
+          conversationType: event.conversationType,
+          msgLocalId: event.messageId,
+          to: event.conversationId,
+        } as Parameters<typeof fromSdkMessage>[0]);
+        getStore().messageStore.modifyLocalMessage(event.messageId, localMessage, true);
+      },
+      onPinnedMessageChanged: message => {
+        const { messageId, conversationType, conversationId, operation, pinTime, operatorId } =
           message;
+        const time = pinTime ?? Date.now();
         switch (operation) {
           case 'pin':
             getStore().pinnedMessagesStore.updatePinnedMessage(
@@ -140,12 +102,12 @@ const useEventHandler = (props: ProviderProps) => {
               conversationId,
               messageId,
               time,
-              operatorId,
+              operatorId || '',
             );
             getStore().pinnedMessagesStore.pushPinNoticeMessage({
               conversationId,
               conversationType,
-              operatorId,
+              operatorId: operatorId || '',
               noticeType: 'pin',
               time,
             });
@@ -154,7 +116,9 @@ const useEventHandler = (props: ProviderProps) => {
               const pinedMsg = getStore().messageStore.message[conversationType][
                 conversationId
                 //@ts-ignore
-              ].find(item => (item.mid === messageId || item.id === messageId) && item);
+              ].find(
+                item => (item.msgServerId === messageId || item.msgLocalId === messageId) && item,
+              );
               if (pinedMsg) {
                 getStore().pinnedMessagesStore.clearPinnedMessages(
                   conversationType,
@@ -177,7 +141,7 @@ const useEventHandler = (props: ProviderProps) => {
             getStore().pinnedMessagesStore.pushPinNoticeMessage({
               conversationId,
               conversationType,
-              operatorId,
+              operatorId: operatorId || '',
               noticeType: 'unpin',
               time,
             });
@@ -186,82 +150,86 @@ const useEventHandler = (props: ProviderProps) => {
             break;
         }
       },
-      onGroupEvent: message => {
-        const { operation, id } = message;
-        const { addressStore, client } = rootStore;
-        const groupItem = getGroupItemFromGroupsById(id);
-        switch (operation) {
-          case 'memberAttributesUpdate':
-            // @ts-ignore
-            addressStore.setGroupMemberAttributes(id, message.userId, message.attributes);
-            break;
-          case 'setAdmin':
-            if (groupItem) {
-              addressStore.setGroupAdmins(id, [...(groupItem?.admins || []), client.user]);
-            }
-            break;
-          case 'removeAdmin':
-            if (groupItem) {
-              const admins = [...(groupItem?.admins || [])];
-              admins.splice(admins.indexOf(client.user), 1);
-              addressStore.setGroupAdmins(id, [...admins]);
-            }
-            break;
-          case 'memberPresence':
-            if (groupItem) {
-              if (groupItem.members) {
-                addressStore.setGroupMembers(id, [{ member: message.from }]);
-                useGroupMembersAttributes(id, [message.from]);
-              }
-            }
-            break;
-          case 'memberAbsence':
-            if (groupItem) {
-              if (groupItem.members) {
-                addressStore.removeGroupMember(id, message.from);
-              }
-              if (groupItem.admins) {
-                groupItem.admins.includes(message.from) &&
-                  addressStore.setGroupAdmins(
-                    id,
-                    groupItem.admins.filter(item => item !== message.from),
-                  );
-              }
-            }
-            break;
-          case 'directJoined':
-            addressStore.setGroups([
-              {
-                groupid: id,
-                groupname: message.name || '',
-              },
-            ]);
-            break;
-          case 'destroy':
-            addressStore.removeGroupFromContactList(id);
-            break;
-          default:
+    });
+
+    client.groupManager?.addEventHandler('UIKitGroup', {
+      onGroupMemberAttributeChanged: message => {
+        if (message.user?.userId) {
+          addressStore.setGroupMemberAttributes(
+            message.groupId,
+            message.user.userId,
+            message.attribute,
+          );
         }
       },
-      onGroupChange: message => {
-        const { type, gid } = message;
-        const { addressStore } = rootStore;
-        switch (type) {
-          case 'changeOwner':
-            addressStore.setGroupOwner(gid, message.to);
-            break;
-          case 'removedFromGroup':
-            if (message.kicked == rootStore.client.user) {
-              addressStore.removeGroupFromContactList(gid);
-            }
-            break;
-          default:
-            break;
+      onAdminAdded: message => {
+        const groupItem = getGroupItemFromGroupsById(message.groupId);
+        const userId = message.administrator?.userId;
+        if (groupItem && userId) {
+          addressStore.setGroupAdmins(message.groupId, [...(groupItem.admins || []), userId]);
         }
       },
+      onAdminRemoved: message => {
+        const groupItem = getGroupItemFromGroupsById(message.groupId);
+        const userId = message.administrator?.userId;
+        if (groupItem && userId) {
+          addressStore.setGroupAdmins(
+            message.groupId,
+            (groupItem.admins || []).filter(item => item !== userId),
+          );
+        }
+      },
+      onMembersJoined: message => {
+        const groupItem = getGroupItemFromGroupsById(message.groupId);
+        const memberIds = message.members.map(member => member.userId);
+        if (groupItem?.members) {
+          addressStore.setGroupMembers(
+            message.groupId,
+            memberIds.map(member => ({ member })) as any,
+          );
+          useGroupMembersAttributes(message.groupId, memberIds);
+        }
+      },
+      onMembersExited: message => {
+        const groupItem = getGroupItemFromGroupsById(message.groupId);
+        message.members.forEach(member => {
+          if (groupItem?.members) {
+            addressStore.removeGroupMember(message.groupId, member.userId);
+          }
+          if (groupItem?.admins?.includes(member.userId)) {
+            addressStore.setGroupAdmins(
+              message.groupId,
+              groupItem.admins.filter(item => item !== member.userId),
+            );
+          }
+        });
+      },
+      onAutoAcceptInvitationFromGroup: message => {
+        addressStore.setGroups([
+          {
+            groupid: message.groupId,
+            groupname: '',
+          },
+        ]);
+      },
+      onGroupDestroyed: message => {
+        addressStore.removeGroupFromContactList(message.groupId);
+      },
+      onOwnerChanged: message => {
+        if (message.newOwner?.userId) {
+          addressStore.setGroupOwner(message.groupId, message.newOwner.userId);
+        }
+      },
+      onUserRemoved: message => {
+        if (readUserId(client)) {
+          addressStore.removeGroupFromContactList(message.groupId);
+        }
+      },
+    });
+
+    client.presenceManager?.addEventHandler('UIKitPresence', {
       onPresenceStatusChange: message => {
         if (features?.conversationList?.item?.presence == false) return;
-        const { addressStore } = rootStore;
         message.length > 0 &&
           message.forEach(presenceInfo => {
             const appUserInfo = addressStore.appUsersInfo;
@@ -283,8 +251,8 @@ const useEventHandler = (props: ProviderProps) => {
           });
         const changeList = message.map(item => {
           const status: Record<string, string> = {};
-          item.statusDetails.forEach(s => {
-            status[s.device] = String(s.status);
+          item.statusDetails.forEach(statusDetail => {
+            status[statusDetail.device] = String(statusDetail.status);
           });
           return {
             ...item,
@@ -297,24 +265,56 @@ const useEventHandler = (props: ProviderProps) => {
         });
         conversationStore.setOnlineStatus(changeList);
       },
-      // @ts-ignore
-      onCombineMessage: (message: BaseMessageType) => {
-        messageStore.receiveMessage(message);
-      },
+    });
 
-      onChatThreadChange: (message: ChatSDK.ThreadChangeInfo) => {
-        if (message.operation == 'userRemove') {
-          if (
-            message.userName == rootStore.client.user &&
-            threadStore.currentThread?.info?.id == message.id
-          ) {
-            threadStore.setThreadVisible(false);
-          }
-        } else {
-          threadStore.updateThreadInfo(message);
+    client.chatThreadManager?.addEventHandler('UIKitThread', {
+      onChatThreadCreated: message => {
+        threadStore.updateThreadInfo({
+          operation: 'create',
+          chatThreadId: message.chatThreadId,
+          parentId: message.parentId,
+          messageId: message.messageId,
+          operator: message.operatorId,
+          name: message.chatThreadName,
+        } as ChatSDK.ThreadChangeInfo);
+      },
+      onChatThreadUpdated: message => {
+        threadStore.updateThreadInfo({
+          operation: 'update',
+          chatThreadId: message.chatThreadId,
+          parentId: message.parentId,
+          messageId: message.messageId,
+          operator: message.operatorId,
+          name: message.chatThreadName,
+          lastMessage: message.lastMessage,
+        } as ChatSDK.ThreadChangeInfo);
+      },
+      onChatThreadDestroyed: message => {
+        threadStore.updateThreadInfo({
+          operation: 'destroy',
+          chatThreadId: message.chatThreadId,
+          parentId: message.parentId,
+          operator: message.operatorId,
+        } as ChatSDK.ThreadChangeInfo);
+      },
+      onChatThreadUserRemoved: message => {
+        if (
+          message.memberId == readUserId(client) &&
+          threadStore.currentThread?.info?.chatThreadId == message.chatThreadId
+        ) {
+          threadStore.setThreadVisible(false);
         }
+        threadStore.updateThreadInfo({
+          operation: 'userRemove',
+          chatThreadId: message.chatThreadId,
+          parentId: message.parentId,
+          userName: message.memberId,
+          operator: message.operatorId,
+        } as ChatSDK.ThreadChangeInfo);
       },
+    });
 
+    client.contactManager?.addEventHandler('UIKitContact', {
       onContactInvited: message => {
         addressStore.addContactRequest({
           ...message,
@@ -326,64 +326,66 @@ const useEventHandler = (props: ProviderProps) => {
         }
       },
       onContactDeleted: message => {
-        const { addressStore } = rootStore;
         addressStore.deleteContactFromContactList(message.from);
-        // addressStore.removeContact(message.from);
       },
       onContactAdded: message => {
-        const { addressStore } = rootStore;
         const presence = features?.conversationList?.item?.presence ?? false;
         addressStore.addContactToContactList(message.from, presence);
-        // addressStore.addContact(message.from);
       },
       onContactAgreed: message => {
-        const { addressStore } = rootStore;
         const presence = features?.conversationList?.item?.presence ?? false;
         addressStore.addContactToContactList(message.from, presence);
       },
-      onMultiDeviceEvent: message => {
-        if (message.operation === 'setSilentModeForConversation') {
-          rootStore.conversationStore.setSilentModeForConversationSync(
-            {
-              chatType: (message as ChatSDK.NotificationConMultiDeviceInfo).type,
-              conversationId: (message as ChatSDK.NotificationConMultiDeviceInfo).conversationId,
-            },
-            true,
-          );
-          rootStore.addressStore.setSilentModeForConversationSync(
-            {
-              chatType: (message as ChatSDK.NotificationConMultiDeviceInfo).type,
-              conversationId: (message as ChatSDK.NotificationConMultiDeviceInfo).conversationId,
-            },
-            true,
-          );
-        } else if (message.operation === 'removeSilentModeForConversation') {
-          rootStore.conversationStore.setSilentModeForConversationSync(
-            {
-              chatType: (message as ChatSDK.NotificationConMultiDeviceInfo).type,
-              conversationId: (message as ChatSDK.NotificationConMultiDeviceInfo).conversationId,
-            },
-            false,
-          );
-          rootStore.addressStore.setSilentModeForConversationSync(
-            {
-              chatType: (message as ChatSDK.NotificationConMultiDeviceInfo).type,
-              conversationId: (message as ChatSDK.NotificationConMultiDeviceInfo).conversationId,
-            },
-            false,
-          );
+    });
+
+    client.chatManager?.addEventHandler('UIKitMultiDevice', {
+      onMultiDeviceConversation: message => {
+        if (
+          message.operation !== 'CONVERSATION_MUTE_INFO_CHANGED' ||
+          !('conversationId' in message)
+        ) {
+          return;
         }
+        const silent = message.remindType != null && message.remindType !== 'NONE';
+        const cvs = {
+          conversationType: (message.conversationType || 'singleChat') as
+            | 'singleChat'
+            | 'groupChat',
+          conversationId: message.conversationId,
+        };
+        rootStore.conversationStore.setSilentModeForConversationSync(cvs, silent);
+        rootStore.addressStore.setSilentModeForConversationSync(cvs, silent);
       },
-      onChatroomEvent: message => {
-        if (message.operation === 'memberPresence') {
-          const count = message.memberCount as number;
-          typeof count === 'number' && addressStore.updateChatroomMemberCount(message.id, count);
-        }
+    });
+
+    client.chatRoomManager?.addEventHandler('UIKitChatroom', {
+      onMembersJoined: message => {
+        const room = addressStore.chatroom.find(item => item.id === message.chatRoomId);
+        const current = Number(room?.affiliations_count || 0);
+        addressStore.updateChatroomMemberCount(
+          message.chatRoomId,
+          current + message.members.length,
+        );
+      },
+      onMembersExited: message => {
+        const room = addressStore.chatroom.find(item => item.id === message.chatRoomId);
+        const current = Number(room?.affiliations_count || 0);
+        addressStore.updateChatroomMemberCount(
+          message.chatRoomId,
+          Math.max(0, current - message.members.length),
+        );
       },
     });
 
     return () => {
-      client?.removeEventHandler?.('UIKitMessage');
+      client?.removeEventHandler?.('UIKitConnection');
+      client.chatManager?.removeEventHandler('UIKitMessage');
+      client.chatManager?.removeEventHandler('UIKitMultiDevice');
+      client.groupManager?.removeEventHandler('UIKitGroup');
+      client.presenceManager?.removeEventHandler('UIKitPresence');
+      client.chatThreadManager?.removeEventHandler('UIKitThread');
+      client.contactManager?.removeEventHandler('UIKitContact');
+      client.chatRoomManager?.removeEventHandler('UIKitChatroom');
     };
   }, [client]);
 };

@@ -1,26 +1,28 @@
 import { makeAutoObservable, observable, action, makeObservable, runInAction } from 'mobx';
+import type { SessionListRemindType } from 'agora-chat';
 import { ChatType } from '../types/messageType';
 import { ChatSDK } from '../SDK';
+import type { RootStore } from './index';
 import { sortByPinned } from '../utils';
 import { eventHandler } from '../../eventHandler';
 export type AT_TYPE = 'NONE' | 'ALL' | 'ME';
 export interface Conversation {
-  chatType: ChatType;
+  conversationType: ChatType;
   conversationId: string;
-  lastMessage: Exclude<ChatSDK.MessageBody, ChatSDK.ReadMsgBody | ChatSDK.DeliveryMsgBody>;
+  lastMessage: ChatSDK.MessageBody;
   unreadCount: number;
-  name?: string;
+  conversationName?: string;
   atType?: AT_TYPE;
   isOnline?: boolean;
-  avatarUrl?: string;
+  conversationAvatar?: string;
   isPinned?: boolean;
-  silent?: boolean;
+  remindType?: SessionListRemindType;
 }
 
 export interface CurrentConversation {
   conversationId: string;
-  chatType: ChatType;
-  name?: string;
+  conversationType: ChatType;
+  conversationName?: string;
   unreadCount?: number;
 }
 
@@ -35,12 +37,12 @@ class ConversationStore {
   searchList: Conversation[];
   hasConversationNext: boolean;
   byId: ById;
-  constructor(rootStore: any) {
+  constructor(rootStore: RootStore) {
     this.rootStore = rootStore;
 
     this.currentCvs = {
       conversationId: '',
-      chatType: '' as ChatType,
+      conversationType: '' as ChatType,
     };
 
     this.conversationList = [];
@@ -80,7 +82,10 @@ class ConversationStore {
     this.rootStore.messageStore.setCurrentCVS(currentCvs);
 
     this.conversationList.forEach((cvs, index) => {
-      if (cvs.chatType == currentCvs.chatType && cvs.conversationId == currentCvs.conversationId) {
+      if (
+        cvs.conversationType == currentCvs.conversationType &&
+        cvs.conversationId == currentCvs.conversationId
+      ) {
         if (this.conversationList[index].unreadCount > 0) {
           this.conversationList[index].unreadCount = 0;
           this.rootStore.messageStore.sendChannelAck(currentCvs);
@@ -101,7 +106,7 @@ class ConversationStore {
     );
 
     filteredGroups.forEach(cvs => {
-      this.byId[`${cvs.chatType}_${cvs.conversationId}`] = cvs;
+      this.byId[`${cvs.conversationType}_${cvs.conversationId}`] = cvs;
     });
 
     this.conversationList = [...this.conversationList, ...filteredGroups];
@@ -116,7 +121,7 @@ class ConversationStore {
     });
     if (exist) return;
     this.conversationList = [conversation, ...this.conversationList].sort(sortByPinned);
-    this.byId[`${conversation.chatType}_${conversation.conversationId}`] = conversation;
+    this.byId[`${conversation.conversationType}_${conversation.conversationId}`] = conversation;
     this.getSilentModeForConversations([conversation]);
   }
 
@@ -134,7 +139,7 @@ class ConversationStore {
     // TODO: 改造，把调api移到这里面，增加是否删除历史消息的参数
     this.conversationList = this.conversationList?.filter(cvs => {
       if (
-        cvs.chatType == conversation.chatType &&
+        cvs.conversationType == conversation.conversationType &&
         cvs.conversationId == conversation.conversationId
       ) {
         return false;
@@ -143,7 +148,7 @@ class ConversationStore {
     });
     this.searchList = this.searchList?.filter(cvs => {
       if (
-        cvs.chatType == conversation.chatType &&
+        cvs.conversationType == conversation.conversationType &&
         cvs.conversationId == conversation.conversationId
       ) {
         return false;
@@ -156,7 +161,7 @@ class ConversationStore {
   modifyConversation(conversation: Conversation) {
     this.conversationList?.forEach((cvs, index) => {
       if (
-        cvs.chatType == conversation.chatType &&
+        cvs.conversationType == conversation.conversationType &&
         cvs.conversationId == conversation.conversationId
       ) {
         // cvs = conversation;
@@ -172,7 +177,7 @@ class ConversationStore {
     // let findCvs: Conversation = {} as Conversation;
     // const filteredList = this.conversationList?.filter(cvs => {
     //   if (
-    //     cvs.chatType == conversation.chatType &&
+    //     cvs.conversationType == conversation.conversationType &&
     //     cvs.conversationId == conversation.conversationId
     //   ) {
     //     findCvs = cvs;
@@ -180,7 +185,7 @@ class ConversationStore {
     //   }
     //   return true;
     //   // return (
-    //   //   cvs.chatType !== conversation.chatType || cvs.conversationId !== conversation.conversationId
+    //   //   cvs.conversationType !== conversation.conversationType || cvs.conversationId !== conversation.conversationId
     //   // );
     // });
     // if (JSON.stringify(findCvs) === '{}') {
@@ -194,7 +199,7 @@ class ConversationStore {
   getConversation(chatType: ChatType, cvsId: string) {
     let cvs;
     this.conversationList?.forEach(item => {
-      if (item.chatType == chatType && item.conversationId == cvsId) {
+      if (item.conversationType == chatType && item.conversationId == cvsId) {
         cvs = item;
       }
     });
@@ -204,7 +209,7 @@ class ConversationStore {
 
   setAtType(chatType: ChatType, cvsId: string, atType: AT_TYPE) {
     const idx = this.conversationList.findIndex(item => {
-      return item.chatType === chatType && item.conversationId === cvsId;
+      return item.conversationType === chatType && item.conversationId === cvsId;
     });
     if (idx > -1 && this.conversationList[idx].atType !== atType) {
       this.conversationList[idx].atType = atType;
@@ -216,12 +221,12 @@ class ConversationStore {
   }
 
   updateConversationName(chatType: ChatType, cvsId: string) {
-    this.rootStore.client
+    this.rootStore.client.groupManager
       .getGroupInfo({ groupId: cvsId })
-      .then((res: ChatSDK.AsyncResult<ChatSDK.GroupDetailInfo[]>) => {
+      .then(group => {
         this.conversationList?.forEach(cvs => {
           if (cvs.conversationId === cvsId) {
-            cvs.name = res?.data?.[0]?.name;
+            cvs.conversationName = group.name;
           }
         });
 
@@ -240,9 +245,13 @@ class ConversationStore {
   }
 
   pinConversation(chatType: ChatType, cvsId: string, isPinned: boolean) {
-    this.rootStore.client
-      .pinConversation({ conversationType: chatType, conversationId: cvsId, isPinned })
-      .then((res: ChatSDK.AsyncResult<ChatSDK.PinConversation>) => {
+    this.rootStore.client.chatManager
+      .setConversationPinned({
+        conversationType: chatType,
+        conversationId: cvsId,
+        pinned: isPinned,
+      })
+      .then(() => {
         this.conversationList?.forEach(cvs => {
           if (cvs.conversationId === cvsId) {
             cvs.isPinned = isPinned;
@@ -261,67 +270,69 @@ class ConversationStore {
   }
 
   getServerPinnedConversations() {
-    this.rootStore.client
-      .getServerPinnedConversations({ pageSize: 50 })
-      .then((res: ChatSDK.AsyncResult<ChatSDK.ServerConversations>) => {
-        const conversations = (res.data?.conversations ||
-          []) as unknown as ChatSDK.ServerConversations['conversations'];
-
-        const mergedList = [...this.conversationList];
-        conversations.forEach(item => {
-          const idx = this.conversationList.findIndex(
-            cvs => cvs.conversationId === item.conversationId,
-          );
-          if (idx === -1) {
-            const newCvs = {
-              ...item,
-              chatType: item.conversationType,
-              unreadCount: 0,
-            };
-            // @ts-ignore
-            delete newCvs.conversationType;
-            // @ts-ignore
-            delete newCvs.unReadCount;
-            // @ts-ignore
-            delete newCvs.pinnedTime;
-            mergedList.push(newCvs as Conversation);
-          } else {
-            this.conversationList[idx].isPinned = true;
-          }
-        });
-
-        runInAction(() => {
-          this.conversationList = [...mergedList.sort(sortByPinned)];
-        });
-
-        eventHandler.dispatchSuccess('getServerPinnedConversations');
-      })
-      .catch((error: ChatSDK.ErrorEvent) => {
-        eventHandler.dispatchError('getServerPinnedConversations', error);
+    try {
+      const conversations = this.rootStore.client.chatManager.getConversationList({
+        isPinned: true,
       });
+
+      const mergedList = [...this.conversationList];
+      conversations.forEach(item => {
+        const idx = this.conversationList.findIndex(
+          cvs => cvs.conversationId === item.conversationId,
+        );
+        if (idx === -1) {
+          const newCvs = {
+            ...item,
+            conversationType: item.conversationType,
+            unreadCount: 0,
+          };
+          // @ts-ignore
+          delete newCvs.conversationType;
+          // @ts-ignore
+          delete newCvs.unReadCount;
+          // @ts-ignore
+          delete newCvs.pinnedTime;
+          mergedList.push(newCvs as Conversation);
+        } else {
+          this.conversationList[idx].isPinned = true;
+        }
+      });
+
+      runInAction(() => {
+        this.conversationList = [...mergedList.sort(sortByPinned)];
+      });
+
+      eventHandler.dispatchSuccess('getServerPinnedConversations');
+    } catch (error) {
+      eventHandler.dispatchError('getServerPinnedConversations', error as any);
+    }
   }
 
-  setSilentModeForConversationSync(cvs: CurrentConversation, result: boolean) {
+  setSilentModeForConversationSync(cvs: CurrentConversation, muted: boolean) {
     this.conversationList?.forEach(item => {
       if (item.conversationId === cvs.conversationId) {
-        item.silent = result;
+        item.remindType = muted ? (item.conversationType === 'groupChat' ? 'AT' : 'NONE') : 'ALL';
       }
     });
     this.conversationList = [...this.conversationList];
   }
   setSilentModeForConversation(cvs: CurrentConversation) {
-    this.rootStore.client
-      .setSilentModeForConversation({
-        conversationId: cvs.conversationId,
-        type: cvs.chatType,
-        options: {
-          paramType: 0,
-          remindType: cvs.chatType == 'groupChat' ? 'AT' : 'NONE',
+    if (cvs.conversationType !== 'singleChat' && cvs.conversationType !== 'groupChat') {
+      return;
+    }
+    const target = { conversationId: cvs.conversationId, conversationType: cvs.conversationType };
+    this.rootStore.client.pushManager
+      .setConversationSilentMode({
+        conversationId: target.conversationId,
+        conversationType: target.conversationType,
+        rule: {
+          mode: 'REMIND_TYPE',
+          remindType: target.conversationType == 'groupChat' ? 'AT' : 'NONE',
         },
       })
-      .then((res: any) => {
-        this.setSilentModeForConversationSync(cvs, true);
-        this.rootStore.addressStore.setSilentModeForConversationSync(cvs, true);
+      .then(() => {
+        this.setSilentModeForConversationSync(target, true);
+        this.rootStore.addressStore.setSilentModeForConversationSync(target, true);
         eventHandler.dispatchSuccess('setSilentModeForConversation');
       })
       .catch((error: ChatSDK.ErrorEvent) => {
@@ -330,14 +341,18 @@ class ConversationStore {
   }
 
   clearRemindTypeForConversation(cvs: CurrentConversation) {
-    this.rootStore.client
-      .clearRemindTypeForConversation({
-        conversationId: cvs.conversationId,
-        type: cvs.chatType,
+    if (cvs.conversationType !== 'singleChat' && cvs.conversationType !== 'groupChat') {
+      return;
+    }
+    const target = { conversationId: cvs.conversationId, conversationType: cvs.conversationType };
+    this.rootStore.client.pushManager
+      .clearConversationRemindType({
+        conversationId: target.conversationId,
+        conversationType: target.conversationType,
       })
-      .then((res: any) => {
-        this.setSilentModeForConversationSync(cvs, false);
-        this.rootStore.addressStore.setSilentModeForConversationSync(cvs, false);
+      .then(() => {
+        this.setSilentModeForConversationSync(target, false);
+        this.rootStore.addressStore.setSilentModeForConversationSync(target, false);
         eventHandler.dispatchSuccess('clearRemindTypeForConversation');
       })
       .catch((error: ChatSDK.ErrorEvent) => {
@@ -349,34 +364,43 @@ class ConversationStore {
     if (!cvs || cvs.length == 0) {
       return;
     }
-    const cvsList = cvs.map(item => {
-      return {
-        id: item.conversationId,
-        type: item.chatType,
-      };
-    });
-    this.rootStore.client
-      .getSilentModeForConversations({
-        conversationList: cvsList,
+    this.rootStore.client.pushManager
+      .getConversationSilentModes({
+        conversationList: cvs
+          .filter(
+            (
+              item,
+            ): item is CurrentConversation & { conversationType: 'singleChat' | 'groupChat' } =>
+              item.conversationType === 'singleChat' || item.conversationType === 'groupChat',
+          )
+          .map(item => ({
+            conversationId: item.conversationId,
+            conversationType: item.conversationType,
+          })),
       })
-      .then((res: any) => {
-        const userSetting = res.data.user;
-        const groupSetting = res.data.group;
+      .then(res => {
+        const userSetting: Record<string, { type?: string }> = {};
+        const groupSetting: Record<string, { type?: string }> = {};
+        res.conversations.forEach(item => {
+          const setting = { type: item.rule.remindType };
+          if (item.conversationType === 'groupChat') {
+            groupSetting[item.conversationId] = setting;
+          } else {
+            userSetting[item.conversationId] = setting;
+          }
+        });
         this.conversationList?.forEach(item => {
-          if (item.chatType === 'singleChat') {
-            if (
-              userSetting[item.conversationId] &&
-              userSetting[item.conversationId]?.type == 'NONE'
-            ) {
-              item.silent = true;
+          if (item.conversationType === 'singleChat') {
+            if (userSetting[item.conversationId]?.type == 'NONE') {
+              item.remindType = 'NONE';
+            } else if (userSetting[item.conversationId]?.type) {
+              item.remindType = userSetting[item.conversationId].type as Conversation['remindType'];
             }
           } else if (
-            item.chatType === 'groupChat' &&
-            groupSetting[item.conversationId]?.type == 'AT'
+            item.conversationType === 'groupChat' &&
+            groupSetting[item.conversationId]?.type
           ) {
-            if (groupSetting[item.conversationId]) {
-              item.silent = true;
-            }
+            item.remindType = groupSetting[item.conversationId].type as Conversation['remindType'];
           }
         });
         eventHandler.dispatchSuccess('getSilentModeForConversations');
@@ -412,7 +436,7 @@ class ConversationStore {
   clear() {
     this.currentCvs = {
       conversationId: '',
-      chatType: '' as ChatType,
+      conversationType: '' as ChatType,
     };
 
     this.conversationList = [];

@@ -1,6 +1,6 @@
 import { useContext } from 'react';
 import { RootContext } from '../store/rootContext';
-import { parseChannel } from '../utils';
+import { fromSdkMessage } from '../sdkMessage';
 
 const pageSize = 20;
 let pageNum = 1;
@@ -9,34 +9,24 @@ const useConversations = () => {
   const { client, conversationStore } = rootStore;
   const { hasConversationNext } = conversationStore;
   const getConversationList = () => {
-    return client
-      .getConversationlist({
-        pageSize,
-        pageNum: pageNum,
-      })
-      .then(res => {
-        if ((res.data?.channel_infos?.length || 0) < pageSize) {
-          conversationStore.setHasConversationNext(false);
-        } else {
-          conversationStore.setHasConversationNext(true);
-          pageNum++;
-        }
-        const conversation = res.data?.channel_infos
-          ?.filter(cvs => {
-            const { lastMessage } = cvs;
-            // @ts-ignore
-            if (lastMessage.chatThread) {
-              return false;
-            }
-            return true;
+    return client.chatManager
+      .refreshSessionList()
+      .then(items => {
+        conversationStore.setHasConversationNext(false);
+        const conversation = items
+          .filter(cvs => {
+            return !cvs.lastMessage?.isChatThread;
           })
-          ?.map(cvs => {
-            const { chatType, conversationId } = parseChannel(cvs.channel_id);
+          .map(cvs => {
             return {
-              chatType,
-              conversationId,
-              unreadCount: cvs.unread_num,
-              lastMessage: cvs.lastMessage,
+              conversationType: cvs.conversationType,
+              conversationId: cvs.conversationId,
+              unreadCount: cvs.unreadCount,
+              conversationName: cvs.conversationName,
+              conversationAvatar: cvs.conversationAvatar,
+              isPinned: cvs.isPinned,
+              remindType: cvs.remindType,
+              lastMessage: cvs.lastMessage ? fromSdkMessage(cvs.lastMessage as any) : null,
             };
           });
         conversationStore.getSilentModeForConversations(conversation || []);

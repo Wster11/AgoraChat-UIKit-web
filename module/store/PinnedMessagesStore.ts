@@ -1,5 +1,5 @@
 import { observable, action, makeObservable } from 'mobx';
-import { ChatSDK } from '../SDK';
+import { ChatSDK, readUserId } from '../SDK';
 import { ChatType } from 'module/types/messageType';
 import { getStore } from './index';
 import { NoticeMessageBody } from '../noticeMessage/NoticeMessage';
@@ -85,7 +85,7 @@ class PinnedMessagesStore {
     }
     const idx = pinnedMessages.list.findIndex(
       // @ts-ignore
-      msg => msg.message.id === messageId || msg.message.mid === messageId,
+      msg => msg.message.msgLocalId === messageId || msg.message.msgServerId === messageId,
     );
     if (idx > -1) {
       pinnedMessages.list.splice(idx, 1);
@@ -119,7 +119,7 @@ class PinnedMessagesStore {
     const { messageStore, client } = getStore();
     const message = messageStore.message[conversationType][conversationId]?.find(msg => {
       //@ts-ignore
-      return (msg.mid || msg.id) === messageId;
+      return (msg.msgServerId || msg.msgLocalId) === messageId;
     });
     const list = this.messages[conversationType][conversationId]?.list || [];
     if (message && list.length > 0) {
@@ -128,8 +128,8 @@ class PinnedMessagesStore {
       // unshift the pinned message to the top
       this.unshiftPinnedMessage(conversationType, conversationId, {
         //@ts-ignore
-        message: { ...message, id: message.mid || message.id },
-        operatorId: operatorId || client.user,
+        message,
+        operatorId: operatorId || readUserId(client),
         pinTime: pinnedTime,
       });
     } else {
@@ -145,7 +145,11 @@ class PinnedMessagesStore {
       list: [],
       cursor: '',
     };
-    const idx = pinnedMessages.list.findIndex(msg => msg.message.id === message.id);
+    const idx = pinnedMessages.list.findIndex(
+      msg =>
+        msg.message.msgLocalId === message.msgLocalId ||
+        msg.message.msgServerId === message.msgServerId,
+    );
     const list = pinnedMessages.list;
     if (idx > -1 && list.length > 0) {
       list[idx].message = {

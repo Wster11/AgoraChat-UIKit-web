@@ -19,10 +19,9 @@ const useContacts = () => {
       return;
     }
     rootStore.loginState &&
-      client
-        .getAllContacts()
-        .then((res: ChatSDK.AsyncResult<ChatSDK.ContactItem[]>) => {
-          const contacts = res.data?.map(userItem => ({
+      Promise.resolve(client.contactManager.getContacts())
+        .then(users => {
+          const contacts = users.map(userItem => ({
             userId: userItem.userId,
             nickname: '',
             remark: userItem.remark,
@@ -48,7 +47,7 @@ const useUserInfo = (
     if (!rootStore.loginState) return;
     const keys = Object.keys(rootStore.addressStore.appUsersInfo);
     const cvsUserIds = rootStore.conversationStore.conversationList
-      .filter(item => item.chatType === 'singleChat' && !keys.includes(item.conversationId))
+      .filter(item => item.conversationType === 'singleChat' && !keys.includes(item.conversationId))
       .map(cvs => cvs.conversationId);
     const contactsUserIds = rootStore.addressStore.contacts
       .filter(item => {
@@ -81,31 +80,20 @@ const useUserInfo = (
 };
 
 const useGroups = () => {
-  const pageSize = 200;
-  let pageNum = 1;
   const { client, addressStore } = getStore();
   const hasNext = addressStore.hasGroupsNext;
 
   const getJoinedGroupList = () => {
     if (!hasNext) return;
-    client
-      .getJoinedGroups({
-        pageNum: pageNum,
-        pageSize,
-      })
-      .then(res => {
-        res?.data && addressStore.setGroups(res.data as any);
-        if ((res.data?.length || 0) === pageSize) {
-          pageNum++;
-          getJoinedGroupList();
-        } else {
-          addressStore.setHasGroupsNext(false);
-        }
-        eventHandler.dispatchSuccess('getJoinedGroups');
-      })
-      .catch(error => {
-        eventHandler.dispatchError('getJoinedGroups', error);
-      });
+    const groups = client.groupManager.getJoinedGroupList();
+    addressStore.setGroups(
+      groups.map(group => ({
+        groupid: group.groupId,
+        groupname: group.name,
+      })) as any,
+    );
+    addressStore.setHasGroupsNext(false);
+    eventHandler.dispatchSuccess('getJoinedGroups');
   };
 
   return {
@@ -116,7 +104,7 @@ const useGroups = () => {
 const useGroupMembers = (groupId: string, withUserInfo: boolean) => {
   if (!groupId) return {};
   const pageSize = 20;
-  let pageNum = 1;
+  let cursor = '';
   const { client, addressStore } = getStore();
   const groupItem = getGroupItemFromGroupsById(groupId);
   let hasNext = groupItem?.hasMembersNext;
@@ -124,19 +112,18 @@ const useGroupMembers = (groupId: string, withUserInfo: boolean) => {
 
   const getGroupMemberList = () => {
     if (!hasNext) return;
-    return client
-      .listGroupMembers({
+    return client.groupManager
+      .getGroupMemberList({
         groupId,
-        pageNum: pageNum,
+        cursor,
         pageSize,
       })
       .then(res => {
-        res?.data && addressStore.setGroupMembers(groupId, res.data);
-        let userIds =
-          res.data?.map(item => {
-            // @ts-ignore
-            return item.owner || item.member;
-          }) || [];
+        const members = res.items.map(item =>
+          item.role === 'owner' ? { owner: item.user.userId } : { member: item.user.userId },
+        );
+        members.length && addressStore.setGroupMembers(groupId, members as any);
+        let userIds = res.items.map(item => item.user.userId);
 
         userIds.length && useGroupMembersAttributes(groupId, userIds).getMemberAttributes();
         if (withUserInfo == true) {
@@ -151,8 +138,8 @@ const useGroupMembers = (groupId: string, withUserInfo: boolean) => {
           });
         }
 
-        if ((res.data?.length || 0) === pageSize) {
-          pageNum++;
+        if (res.hasMore) {
+          cursor = res.cursor || '';
           getGroupMemberList();
         } else {
           addressStore.setGroupItemHasMembersNext(groupId, false);
@@ -184,18 +171,16 @@ const useGroupMembersAttributes = (
     }
 
     groupUserIds.forEach(item => {
-      client
+      client.groupManager
         .getGroupMembersAttributes({
           groupId,
           userIds: item,
           keys: attributesKeys,
         })
         .then(res => {
-          if (res.data) {
-            Object.keys(res.data).forEach(key => {
-              res?.data && addressStore.setGroupMemberAttributes(groupId, key, res.data[key]);
-            });
-          }
+          Object.keys(res.items).forEach(key => {
+            addressStore.setGroupMemberAttributes(groupId, key, res.items[key]);
+          });
         });
     });
     // client
@@ -223,19 +208,20 @@ const useGroupAdmins = (groupId: string) => {
   const groupItem = getGroupItemFromGroupsById(groupId);
   const getGroupAdmins = () => {
     if (!groupItem?.admins) {
-      client
-        .getGroupAdmin({
+      client.groupManager
+        .getGroupAdminList({
           groupId,
         })
-        .then(res => {
-          addressStore.setGroupAdmins(groupId, res.data || []);
+        .then(admins => {
+          const adminIds = admins.map(item => item.userId);
+          addressStore.setGroupAdmins(groupId, adminIds);
           addressStore.setGroupMembers(
             groupId,
-            (res.data || []).map(item => {
+            adminIds.map(item => {
               return {
                 member: item,
               };
-            }),
+            }) as any,
           );
         });
     }

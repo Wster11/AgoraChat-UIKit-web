@@ -1,3 +1,4 @@
+import { readUserId } from '../SDK';
 import { useContext } from 'react';
 import { RootContext } from '../store/rootContext';
 import { eventHandler } from '../../eventHandler';
@@ -18,18 +19,20 @@ const usePinnedMessage = (params?: {
   const { list = [], cursor = '' } = pinStore?.messages[conversationType][conversationId] || {};
   const { visible = false } = pinStore || {};
   const getPinnedMessages = () => {
-    client
-      .getServerPinnedMessages({
+    client.chatManager
+      .getPinnedMessageList({
         conversationId,
         conversationType,
-        pageSize,
-        cursor: cursor as string,
       })
       .then(res => {
-        res.data?.list.forEach(message => {
-          pinStore.pushPinnedMessage(conversationType, conversationId, message);
+        res.items.forEach(message => {
+          pinStore.pushPinnedMessage(conversationType, conversationId, {
+            operatorId: message.operatorId,
+            pinTime: message.pinnedAt,
+            message: message.message,
+          });
         });
-        pinStore.setPinnedMessageCursor(conversationType, conversationId, res.data?.cursor || null);
+        pinStore.setPinnedMessageCursor(conversationType, conversationId, null);
         eventHandler.dispatchSuccess('getPinnedMessages');
       })
       .catch((err: any) => {
@@ -38,7 +41,7 @@ const usePinnedMessage = (params?: {
   };
 
   const pinMessage = (messageId: string) => {
-    return client
+    return client.chatManager
       .pinMessage({
         conversationId,
         conversationType,
@@ -50,7 +53,7 @@ const usePinnedMessage = (params?: {
         pinStore.pushPinNoticeMessage({
           conversationId,
           conversationType,
-          operatorId: client.user,
+          operatorId: readUserId(client),
           noticeType: 'pin',
           time,
         });
@@ -62,7 +65,7 @@ const usePinnedMessage = (params?: {
   };
 
   const unpinMessage = (messageId: string) => {
-    return client
+    return client.chatManager
       .unpinMessage({
         conversationId,
         conversationType,
@@ -73,7 +76,7 @@ const usePinnedMessage = (params?: {
         pinStore.pushPinNoticeMessage({
           conversationId,
           conversationType,
-          operatorId: client.user,
+          operatorId: readUserId(client),
           noticeType: 'unpin',
           time: Date.now(),
         });

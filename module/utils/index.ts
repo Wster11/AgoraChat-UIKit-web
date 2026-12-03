@@ -1,5 +1,5 @@
 import { ChatType } from '../types/messageType';
-import { ChatSDK } from '../SDK';
+import { ChatSDK, readUserId } from '../SDK';
 import rootStore, { getStore } from '../store/index';
 import { GroupItem, MemberItem } from '../store/AddressStore';
 import { emoji } from '../messageInput/emoji/emojiConfig';
@@ -36,33 +36,23 @@ export function getConversationTime(time: number) {
 }
 
 export function parseChannel(channelId: string): {
-  chatType: ChatType;
+  conversationType: ChatType;
   conversationId: string;
 } {
   const reg = /_(\S*)@/;
-  const chatType = channelId.includes('@conference') ? 'groupChat' : 'singleChat';
+  const conversationType = channelId.includes('@conference') ? 'groupChat' : 'singleChat';
   const conversationId = channelId.match(reg)?.[1] || '';
   return {
-    chatType,
+    conversationType,
     conversationId,
   };
 }
 
-export function getCvsIdFromMessage(message: BaseMessageType | NoticeMessageBody) {
-  let conversationId = '';
-  if (message?.type !== 'notice' && message?.type !== 'recall') {
-    message = message as BaseMessageType;
-    if (message.chatType == 'groupChat' || message.chatType == 'chatRoom') {
-      conversationId = message.to;
-    } else if (message.from == rootStore.client.user) {
-      // self message
-      conversationId = message.to;
-    } else {
-      // target message
-      conversationId = message.from || '';
-    }
+export function getCvsIdFromMessage(message?: { type?: string; conversationId?: string } | null) {
+  if (!message || message.type === 'notice' || message.type === 'recall') {
+    return '';
   }
-  return conversationId;
+  return message.conversationId || '';
 }
 
 export function getEmojiHtml({ src = '', dataKey = '', alt = '' }) {
@@ -102,15 +92,15 @@ export const renderHtml = (txt: string): string => {
 export function getUsersInfo(props: { userIdList: string[]; withPresence?: boolean }) {
   const { userIdList, withPresence = true } = props;
   const { client, addressStore, conversationStore } = getStore();
-  if (!client.context) return Promise.reject('client is not initialized');
-  const findIndex = userIdList.indexOf(client.user);
+  if (!readUserId(client)) return Promise.reject('client is not initialized');
+  const findIndex = userIdList.indexOf(readUserId(client));
   const subList = [...userIdList];
   const result = {};
   if (findIndex > -1) {
     subList.splice(findIndex, 1);
   }
   if (subList.length > 0 && withPresence) {
-    client.subscribePresence({ usernames: subList, expiry: 2592000 }).catch(err => {
+    client.presenceManager.subscribePresence({ userIds: subList, expiry: 2592000 }).catch(err => {
       console.warn('subscribePresence failed', err);
     });
   }
@@ -136,31 +126,47 @@ export function getUsersInfo(props: { userIdList: string[]; withPresence?: boole
     if (userIdList.length === 0) {
       resolve(Object.assign({}, reUserInfo));
     } else {
-      client
-        .fetchUserInfoById(userIdList, type)
-        .then(res => {
-          res.data &&
-            Object.keys(res.data).forEach(item => {
-              type.forEach(key => {
-                reUserInfo[item][key] = res?.data?.[item][key] ? res.data[item][key] : '';
-              });
-            });
+      client.userInfoManager
+        .getUserInfoByUserId({ userIds: userIdList })
+        .then(users => {
+          users.forEach(user => {
+            const info = reUserInfo[user.userId];
+            if (!info) return;
+            info.nickname = user.nickname || '';
+            info.avatarurl = user.avatarUrl || '';
+            info.mail = user.mail || '';
+            info.phone = user.phone || '';
+            info.gender = user.gender || '';
+            info.sign = user.sign || '';
+            info.birth = user.birth || '';
+            info.ext = user.ext || '';
+          });
           if (withPresence) {
-            client
-              .getPresenceStatus({ usernames: userIdList })
-              .then(res => {
-                res?.data?.result.forEach((item: ChatSDK.SubscribePresence) => {
-                  if (reUserInfo[item.uid]) {
+            client.presenceManager
+              .getPresenceStatus({ userIds: userIdList })
+              .then(presences => {
+                const changeList = presences.map(item => {
+                  const status: Record<string, string> = {};
+                  Object.entries(item.statusList).forEach(([device, value]) => {
+                    status[device] = String(value);
+                  });
+                  return {
+                    uid: item.publisher,
+                    userId: item.publisher,
+                    status,
+                    ext: item.ext,
+                    expiry: item.expiryTime,
+                    last_time: item.latestTime,
+                    presenceExt: item.ext,
+                  };
+                });
+                changeList.forEach(item => {
+                  if (reUserInfo[item.uid] && Object.values(item.status).includes('1')) {
                     reUserInfo[item.uid].presenceExt = item.ext;
-                    if (
-                      Object.prototype.toString.call(item.status) === '[object Object]' &&
-                      Object.values(item.status).indexOf('1') > -1
-                    ) {
-                      reUserInfo[item.uid].isOnline = true;
-                    }
+                    reUserInfo[item.uid].isOnline = true;
                   }
                 });
-                conversationStore.setOnlineStatus(res.data?.result as ChatSDK.SubscribePresence[]);
+                conversationStore.setOnlineStatus(changeList as any);
                 const list = addressStore.appUsersInfo;
                 addressStore.setAppUserInfo(Object.assign({}, reUserInfo, list));
                 resolve(Object.assign({}, result, reUserInfo));
@@ -212,7 +218,7 @@ export function getAppUserInfo(userId: string) {
 
 export function getMessages(cvs: CurrentConversation) {
   const { message } = rootStore.messageStore;
-  return message[cvs.chatType][cvs.conversationId];
+  return message[cvs.conversationType][cvs.conversationId];
 }
 
 export function getMessageIndex(
@@ -221,7 +227,10 @@ export function getMessageIndex(
 ) {
   if (!messages) return -1;
   //@ts-ignore
-  return messages.findIndex(msg => msg.id === messageId || msg.mid === messageId);
+  return messages.findIndex(msg => {
+    const item = msg as { id?: string; msgLocalId?: string; msgServerId?: string };
+    return item.id === messageId || item.msgLocalId === messageId || item.msgServerId === messageId;
+  });
 }
 
 export function getReactionByEmoji(
@@ -233,11 +242,9 @@ export function getReactionByEmoji(
 }
 
 export const getMsgSenderNickname = (msg: BaseMessageType, parentId?: string) => {
-  let { chatType, from = '', to, chatThread } = msg;
-  const id = parentId || chatThread?.parentId;
-  if (id) {
-    to = id;
-  }
+  let from = msg.from || '';
+  let to = parentId || msg.chatThread?.parentId || msg.conversationId;
+  const chatType = msg.conversationType;
   const { appUsersInfo, contacts } = getStore().addressStore;
   if (chatType === 'groupChat') {
     const group = getGroupItemFromGroupsById(to);
@@ -271,10 +278,10 @@ export function sortByPinned(a: any, b: any) {
   } else if (!a.isPinned && b.isPinned) {
     return 1; // b排在a前面
   } else if ((!a.isPinned && !b.isPinned) || (a.isPinned && b.isPinned)) {
-    if (!a.lastMessage?.time) {
+    if (!a.lastMessage?.timestamp) {
       return 0;
     }
-    return a.lastMessage?.time > b.lastMessage?.time ? -1 : 1; // 保持原有顺序
+    return a.lastMessage.timestamp > b.lastMessage?.timestamp ? -1 : 1;
   } else {
     return 0; // 保持原有顺序
   }

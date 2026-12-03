@@ -3,36 +3,27 @@ import { RootContext } from '../store/rootContext';
 import { getUsersInfo } from '../utils';
 import { runInAction } from 'mobx';
 const pageSize = 20;
-let pageNum = 1;
+let cursor = '';
 const useChatroomMember = (chatroomId: string) => {
   const rootStore = useContext(RootContext).rootStore;
   const { client } = rootStore;
   let next = true;
   const getChatroomMembers = () => {
-    client
-      .listChatRoomMembers({
+    client.chatRoomManager
+      .getMemberList({
         chatRoomId: chatroomId,
         pageSize,
-        pageNum: pageNum,
+        cursor,
       })
       .then(res => {
-        if ((res.data?.length || 0) < pageSize) {
-          next = false;
-        } else {
-          next = true;
-          pageNum++;
-        }
-        const members =
-          res.data?.map(item => {
-            // @ts-ignore
-            return item.member || item.owner;
-          }) || [];
+        cursor = res.cursor || '';
+        next = !!res.hasMore;
+        const members = res.items.map(item => item.user.userId);
         const appUserInfo = rootStore.addressStore.appUsersInfo;
         const getInfoMembers = members.filter(user => {
           return !(user in appUserInfo);
         });
         rootStore.addressStore.setChatroomMemberIds(chatroomId, members);
-        rootStore.addressStore.updateChatroomMemberCount(chatroomId, res.count);
 
         if (getInfoMembers.length > 0) {
           getUsersInfo({ userIdList: getInfoMembers, withPresence: false }).catch(err => {
@@ -49,6 +40,6 @@ const useChatroomMember = (chatroomId: string) => {
 };
 
 const clearPageNum = () => {
-  pageNum = 1;
+  cursor = '';
 };
 export { useChatroomMember, clearPageNum };

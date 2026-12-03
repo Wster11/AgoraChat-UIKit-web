@@ -1,5 +1,6 @@
 import { makeAutoObservable, observable, action, makeObservable, runInAction } from 'mobx';
-import { ChatSDK } from '../SDK';
+import { ChatSDK, readUserId } from '../SDK';
+import type { RootStore } from './index';
 import { eventHandler } from '../../eventHandler';
 import { BaseMessageType } from '../baseMessage/BaseMessage';
 export interface ThreadData {
@@ -24,7 +25,7 @@ class ThreadStore {
   currentThread: CurrentThread;
   showThreadPanel: boolean;
   threadList: { [key: string]: (ChatSDK.ChatThreadDetail & { members?: string[] })[] };
-  constructor(rootStore: any) {
+  constructor(rootStore: RootStore) {
     this.rootStore = rootStore;
     this.thread = {};
     this.currentThread = {} as CurrentThread;
@@ -69,17 +70,17 @@ class ThreadStore {
   updateThreadInfo(threadInfo: ChatSDK.ThreadChangeInfo) {
     let chatThreadOverview: ChatSDK.ThreadChangeInfo | undefined;
 
-    const { operation, messageId, parentId, id, operator } = threadInfo;
+    const { operation, messageId, parentId, chatThreadId, operator } = threadInfo;
     const currentThreadInfo = this.currentThread.info;
     const originalMessage = this.currentThread.originalMessage;
     // @ts-ignore
-    const orgMsgId = originalMessage?.mid || originalMessage?.id;
+    const orgMsgId = originalMessage?.msgServerId || originalMessage?.msgLocalId;
 
     let foundThread: ChatSDK.ThreadChangeInfo = {} as any as ChatSDK.ThreadChangeInfo;
 
     if (operation != 'create') {
       this.threadList[parentId]?.forEach(item => {
-        if (item.id === id) {
+        if (item.chatThreadId === chatThreadId) {
           // @ts-ignore
           foundThread = item;
         }
@@ -92,7 +93,7 @@ class ThreadStore {
         // others create the chatThread of this message when I am creating the chatThread
         if (
           (messageId === currentThreadInfo?.messageId || orgMsgId === messageId) &&
-          this.rootStore.client.context.userId !== operator
+          readUserId(this.rootStore.client) !== operator
         ) {
           // message.warn(i18next.t('Someone else created a thread for this message'));
           this.setCurrentThread({
@@ -139,7 +140,7 @@ class ThreadStore {
       case 'destroy':
       case 'userRemove':
         chatThreadOverview = undefined;
-        if (id === currentThreadInfo?.id) {
+        if (chatThreadId === currentThreadInfo?.chatThreadId) {
           this.setCurrentThread({
             visible: false,
             creating: false,
@@ -166,7 +167,7 @@ class ThreadStore {
     const message = this.rootStore.messageStore.message['groupChat'][parentId as string] || [];
 
     message.forEach((item: any) => {
-      if (item.mid === messageId || item.id === messageId) {
+      if (item.msgServerId === messageId || item.msgLocalId === messageId) {
         item.chatThreadOverview = chatThreadOverview;
       }
     });
@@ -175,7 +176,10 @@ class ThreadStore {
   //thread member received changed
   updateMultiDeviceEvent(msg: any) {
     const currentThreadInfo = this.currentThread.info;
-    if (msg.operation === 'chatThreadLeave' && currentThreadInfo?.id === msg.chatThreadId) {
+    if (
+      msg.operation === 'chatThreadLeave' &&
+      currentThreadInfo?.chatThreadId === msg.chatThreadId
+    ) {
       this.setCurrentThread({
         ...this.currentThread,
         visible: false,
@@ -191,23 +195,18 @@ class ThreadStore {
     }
     const currentThreadInfo = this.currentThread.info;
     // if (currentThreadInfo) {
-    return this.rootStore.client
-      .getChatThreadDetail({ chatThreadId: threadId })
-      .then((res: any) => {
-        // 找到原消息
-        const message = this.rootStore.messageStore.message['groupChat'][res.data.parentId] || [];
+    return this.rootStore.client.chatThreadManager
+      .getChatThreadInfo({ chatThreadId: threadId })
+      .then(detail => {
+        const message = this.rootStore.messageStore.message['groupChat'][detail.parentId] || [];
         const originalMessage = message.find(
-          (item: any) => item.mid === res.data.messageId || item.id === res.data.messageId,
+          (item: any) =>
+            item.msgServerId === detail.messageId || item.msgLocalId === detail.messageId,
         );
         this.setCurrentThread({
           ...this.currentThread,
           originalMessage: originalMessage || {},
-          info: {
-            // ...currentThreadInfo,
-            // // @ts-ignore
-            // owner: res.data.owner,
-            ...res.data,
-          },
+          info: detail,
         });
       });
     // }
@@ -217,19 +216,19 @@ class ThreadStore {
     if (!parentId || !threadId) {
       throw new Error('no parentId or threadId');
     }
-    return this.rootStore.client
-      .getChatThreadMembers({
+    return this.rootStore.client.chatThreadManager
+      .getChatThreadMemberList({
         chatThreadId: threadId,
         pageSize: 50,
         cursor,
       })
-      .then((res: { data: { affiliations: string[] } }) => {
-        const members = res.data.affiliations;
+      .then(res => {
+        const members = res.items.map(item => item.memberId);
         runInAction(() => {
           if (!this.threadList[parentId]) {
             this.threadList[parentId] = [
               {
-                id: threadId,
+                chatThreadId: threadId,
                 parentId: parentId,
                 members,
                 name: '',
@@ -240,12 +239,12 @@ class ThreadStore {
             ];
           }
           this.threadList[parentId]?.forEach(item => {
-            if (item.id === threadId) {
+            if (item.chatThreadId === threadId) {
               item.members = members;
             }
           });
 
-          if (this.currentThread.info?.id === threadId) {
+          if (this.currentThread.info?.chatThreadId === threadId) {
             this.currentThread.info.members = members;
           }
         });
@@ -257,10 +256,10 @@ class ThreadStore {
     if (!parentId || !threadId || !userId) {
       throw new Error('no parentId or threadId or userId');
     }
-    return this.rootStore.client
+    return this.rootStore.client.chatThreadManager
       .removeChatThreadMember({
         chatThreadId: threadId,
-        username: userId,
+        memberId: userId,
       })
       .then((res: any) => {
         this.getThreadMembers(parentId, threadId);
@@ -271,7 +270,7 @@ class ThreadStore {
     if (!chatThreadId) {
       throw new Error('no chatThreadId');
     }
-    return this.rootStore.client
+    return this.rootStore.client.chatThreadManager
       .joinChatThread({ chatThreadId })
       .then((res: any) => {
         // this.getThreadMembers('', chatThreadId);
@@ -288,30 +287,28 @@ class ThreadStore {
     }
     // if (this.threadList[parentId]?.length > 0 && !cursor) return console.error('no cursor', cursor);
 
-    return this.rootStore.client
-      .getChatThreads({
+    return this.rootStore.client.chatThreadManager
+      .getChatThreadList({
         parentId,
         pageSize: 20,
         cursor,
       })
-      .then((res: ChatSDK.AsyncResult<ChatSDK.ChatThreadDetail[]>) => {
-        const threads = res.entities || [];
+      .then(res => {
+        const threads = res.items.map(item => ({ ...item }));
         let list = this.threadList[parentId] || [];
         if (!cursor) {
           list = [];
         }
-        const chatThreadIds = threads?.map((item: { id: any }) => {
-          return item.id;
-        });
+        const chatThreadIds = threads?.map(item => item.chatThreadId);
         eventHandler.dispatchSuccess('getChatThreads');
-        return this.rootStore.client
-          .getChatThreadLastMessage({
+        return this.rootStore.client.chatThreadManager
+          .getChatThreadLastMessageList({
             chatThreadIds: chatThreadIds,
           })
-          .then((data: ChatSDK.AsyncResult<ChatSDK.ChatThreadLastMessage[]>) => {
-            data.entities?.forEach(item => {
-              const idx = threads?.findIndex(thread => item.chatThreadId === thread.id);
-              (item.lastMessage as BaseMessageType).chatType = 'groupChat';
+          .then(data => {
+            data.items?.forEach(item => {
+              const idx = threads?.findIndex(thread => item.chatThreadId === thread.chatThreadId);
+              (item.lastMessage as BaseMessageType).conversationType = 'groupChat';
               // @ts-ignore
               threads[idx].lastMessage = item.lastMessage;
             });
@@ -324,14 +321,16 @@ class ThreadStore {
               return null;
             }
             eventHandler.dispatchSuccess('getChatThreadLastMessage');
-            return res.properties.cursor;
+            return res.cursor || null;
           })
           .catch((error: ChatSDK.ErrorEvent) => {
             eventHandler.dispatchError('getChatThreadLastMessage', error);
+            return null;
           });
       })
       .catch((error: ChatSDK.ErrorEvent) => {
         eventHandler.dispatchError('getChatThreads', error);
+        return null;
       });
   }
   clear() {
