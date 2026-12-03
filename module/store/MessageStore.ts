@@ -115,12 +115,12 @@ class MessageStore {
   }
 
   get currentCvsMsgs() {
-    const { conversationId, conversationType: chatType } = this.currentCVS;
-    if (!conversationId || !chatType) {
+    const { conversationId, conversationType } = this.currentCVS;
+    if (!conversationId || !conversationType) {
       console.warn('No specified conversation.');
       return [];
     }
-    return this.message[chatType][conversationId] || [];
+    return this.message[conversationType][conversationId] || [];
   }
 
   setKeyValue(key: string, value: ChatSDK.MessageBody | NoticeMessageBody) {
@@ -143,7 +143,7 @@ class MessageStore {
     }
     // @ts-ignore
     const to = message.conversationId;
-    const chatType = message.conversationType;
+    const conversationType = message.conversationType;
     // @ts-ignore
     message.bySelf = true;
     // @ts-ignore
@@ -210,7 +210,7 @@ class MessageStore {
     const myInfo =
       this.rootStore.addressStore.appUsersInfo[readUserId(this.rootStore.client)] || {};
     //聊天室消息，在消息的ext里添加自己的信息
-    if (chatType === 'chatRoom') {
+    if (conversationType === 'chatRoom') {
       (message as TextMessageType).ext = {
         ...(message as TextMessageType).ext,
         chatroom_uikit_userInfo: {
@@ -222,7 +222,7 @@ class MessageStore {
         },
       };
     } else {
-      if (chatType == 'groupChat') {
+      if (conversationType == 'groupChat') {
         const groupItem = getGroupItemFromGroupsById(to);
         if (groupItem) {
           const memberIdx =
@@ -249,17 +249,17 @@ class MessageStore {
         msgWithById = message;
       }
     }
-    if (chatType !== 'chatRoom') {
+    if (conversationType !== 'chatRoom') {
       // @ts-ignore
-      if (!this.message[chatType][to]) {
+      if (!this.message[conversationType][to]) {
         // @ts-ignore
-        this.message[chatType][to] = [msgWithById];
+        this.message[conversationType][to] = [msgWithById];
       } else {
         // 处理重发的消息，重发的消息不push
         // @ts-ignore
         if (msgWithById.status !== 'failed') {
           // @ts-ignore
-          this.message[chatType][to].push(msgWithById);
+          this.message[conversationType][to].push(msgWithById);
         }
       }
     }
@@ -269,12 +269,12 @@ class MessageStore {
     return sendThroughClient(this.rootStore.client, message)
       .then(sent => {
         const msgWithById = this.message.byId.get(message.msgLocalId);
-        if (chatType == 'chatRoom') {
+        if (conversationType == 'chatRoom') {
           // @ts-ignore
-          if (!this.message[chatType][to]) {
+          if (!this.message[conversationType][to]) {
             runInAction(() => {
               // @ts-ignore
-              this.message[chatType][to] = [msgWithById];
+              this.message[conversationType][to] = [msgWithById];
             });
           } else {
             // 处理重发的消息，重发的消息不push
@@ -282,7 +282,7 @@ class MessageStore {
             if (this.message.byId.get(message.msgLocalId).status !== 'failed') {
               runInAction(() => {
                 // @ts-ignore
-                this.message[chatType][to].push(msgWithById);
+                this.message[conversationType][to].push(msgWithById);
               });
             }
           }
@@ -318,16 +318,16 @@ class MessageStore {
           // @ts-ignore
           newMsg.msgServerId = sent.msgServerId;
           // @ts-ignore
-          // const i = this.message[chatType][to].indexOf(this.message.byId[message.msgLocalId]);
+          // const i = this.message[conversationType][to].indexOf(this.message.byId[message.msgLocalId]);
           // @ts-ignore
-          const i = this.message[chatType][to]?.findIndex(item => {
+          const i = this.message[conversationType][to]?.findIndex(item => {
             if (item.msgServerId === sent.msgServerId || message.msgLocalId === item.msgLocalId) {
               return true;
             }
           });
           // @ts-ignore
-          this.message[chatType][to].splice(i, 1, msg);
-          // this.message[chatType][to][i] = msg;
+          this.message[conversationType][to].splice(i, 1, msg);
+          // this.message[conversationType][to][i] = msg;
         });
         // 更新会话last message
         let cvs: Conversation = this.rootStore.conversationStore.getConversation(
@@ -364,7 +364,7 @@ class MessageStore {
   receiveMessage(message: BaseMessageType) {
     const curCvs = this.rootStore.conversationStore.currentCvs;
     const conversationId = getCvsIdFromMessage(message);
-    const chatType = message.conversationType as ChatType;
+    const conversationType = message.conversationType as ChatType;
     //@ts-ignore
     if (
       curCvs &&
@@ -399,20 +399,20 @@ class MessageStore {
       return;
     }
     // @ts-ignore
-    if (!this.message[chatType][conversationId]) {
+    if (!this.message[conversationType][conversationId]) {
       // @ts-ignore
-      this.message[chatType][conversationId] = [message];
+      this.message[conversationType][conversationId] = [message];
     } else {
       const MAX_LENGTH = this.rootStore.initConfig.maxMessages || 200;
-      if (this.message[chatType][conversationId].length > MAX_LENGTH) {
-        this.message[chatType][conversationId].splice(
+      if (this.message[conversationType][conversationId].length > MAX_LENGTH) {
+        this.message[conversationType][conversationId].splice(
           0,
-          this.message[chatType][conversationId].length - MAX_LENGTH,
+          this.message[conversationType][conversationId].length - MAX_LENGTH,
         );
-        // this.message[chatType][conversationId].shift();
-        resetCache(chatType, conversationId);
+        // this.message[conversationType][conversationId].shift();
+        resetCache(conversationType, conversationId);
       }
-      this.message[chatType][conversationId].push(message);
+      this.message[conversationType][conversationId].push(message);
     }
     // 是当前会话的消息，并且是holding状态， unreadMessageCount +1
     if (this.holding && this.currentCVS.conversationId == conversationId) {
@@ -554,7 +554,7 @@ class MessageStore {
         // if (typeof i === 'undefined' || i == -1) return;
         // @ts-ignore
         this.message[msg.conversationType][conversationId].splice(i, 1, msg);
-        // this.message[chatType][to][i] = msg;
+        // this.message[conversationType][to][i] = msg;
       });
     }, 10);
   }
@@ -947,14 +947,14 @@ class MessageStore {
       } else {
         cvsId = msg.to;
       }
-      const chatType = msg.conversationType as ChatType;
-      this.rootStore.pinnedMessagesStore.modifyPinnedMessage(chatType, cvsId, msg);
-      const msgIndex = this.message[chatType][cvsId].findIndex(
+      const conversationType = msg.conversationType as ChatType;
+      this.rootStore.pinnedMessagesStore.modifyPinnedMessage(conversationType, cvsId, msg);
+      const msgIndex = this.message[conversationType][cvsId].findIndex(
         //@ts-ignore
         msgItem => msgItem.msgLocalId === messageId || msgItem.msgServerId === messageId,
       );
       if (msgIndex > -1) {
-        const msgItem = this.message[chatType][cvsId][msgIndex];
+        const msgItem = this.message[conversationType][cvsId][msgIndex];
         if (
           msg.type === 'text' &&
           msgItem.type === 'text' &&

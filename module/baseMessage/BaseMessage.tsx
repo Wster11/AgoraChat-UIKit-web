@@ -116,10 +116,10 @@ const isGroupOwner = (message: BaseMessageType) => {
 
 // if can modify the message
 const canModifyMessage = (message: BaseMessageType) => {
-  const { conversationType: chatType } = message;
-  if (chatType === 'singleChat') {
+  const { conversationType } = message;
+  if (conversationType === 'singleChat') {
     return msgSenderIsCurrentUser(message);
-  } else if (chatType === 'groupChat') {
+  } else if (conversationType === 'groupChat') {
     return true;
   }
 };

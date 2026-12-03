@@ -194,7 +194,7 @@ export default {
       table: {
         type: {
           summary: 'function',
-          detail: `(chatType: ChatType, cvsId: string, isPinned: boolean) => void`,
+          detail: `(conversationType: ChatType, cvsId: string, isPinned: boolean) => void`,
         },
       },
       control: 'function',

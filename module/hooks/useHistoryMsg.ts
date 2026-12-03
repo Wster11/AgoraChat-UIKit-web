@@ -7,8 +7,8 @@ import { ChatType } from '../types/messageType';
 
 const cache: { [key: string]: boolean } = {};
 
-export function resetCache(chatType: ChatType, conversationId: string) {
-  cache[`${chatType}${conversationId}`] = false;
+export function resetCache(conversationType: ChatType, conversationId: string) {
+  cache[`${conversationType}${conversationId}`] = false;
 }
 
 const useHistoryMessages = (cvs: CurrentConversation) => {

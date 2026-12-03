@@ -196,10 +196,10 @@ class ConversationStore {
     // this.conversationList = [findCvs, ...filteredList];
   }
 
-  getConversation(chatType: ChatType, cvsId: string) {
+  getConversation(conversationType: ChatType, cvsId: string) {
     let cvs;
     this.conversationList?.forEach(item => {
-      if (item.conversationType == chatType && item.conversationId == cvsId) {
+      if (item.conversationType == conversationType && item.conversationId == cvsId) {
         cvs = item;
       }
     });
@@ -207,9 +207,9 @@ class ConversationStore {
     return cvs;
   }
 
-  setAtType(chatType: ChatType, cvsId: string, atType: AT_TYPE) {
+  setAtType(conversationType: ChatType, cvsId: string, atType: AT_TYPE) {
     const idx = this.conversationList.findIndex(item => {
-      return item.conversationType === chatType && item.conversationId === cvsId;
+      return item.conversationType === conversationType && item.conversationId === cvsId;
     });
     if (idx > -1 && this.conversationList[idx].atType !== atType) {
       this.conversationList[idx].atType = atType;
@@ -220,7 +220,7 @@ class ConversationStore {
     this.hasConversationNext = hasNext;
   }
 
-  updateConversationName(chatType: ChatType, cvsId: string) {
+  updateConversationName(conversationType: ChatType, cvsId: string) {
     this.rootStore.client.groupManager
       .getGroupInfo({ groupId: cvsId })
       .then(group => {
@@ -244,10 +244,10 @@ class ConversationStore {
     this.conversationList = sort(this.conversationList);
   }
 
-  pinConversation(chatType: ChatType, cvsId: string, isPinned: boolean) {
+  pinConversation(conversationType: ChatType, cvsId: string, isPinned: boolean) {
     this.rootStore.client.chatManager
       .setConversationPinned({
-        conversationType: chatType,
+        conversationType,
         conversationId: cvsId,
         pinned: isPinned,
       })

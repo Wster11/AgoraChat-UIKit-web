@@ -244,9 +244,9 @@ export function getReactionByEmoji(
 export const getMsgSenderNickname = (msg: BaseMessageType, parentId?: string) => {
   let from = msg.from || '';
   let to = parentId || msg.chatThread?.parentId || msg.conversationId;
-  const chatType = msg.conversationType;
+  const conversationType = msg.conversationType;
   const { appUsersInfo, contacts } = getStore().addressStore;
-  if (chatType === 'groupChat') {
+  if (conversationType === 'groupChat') {
     const group = getGroupItemFromGroupsById(to);
 
     const contactData = contacts.find((contact: any) => {
