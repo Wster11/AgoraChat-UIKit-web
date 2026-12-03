@@ -20,6 +20,8 @@ import {
 
 import { resetCache } from '../hooks/useHistoryMsg';
 let debounceTimer: any = null;
+const sentReadReceiptIds = new Set<string>();
+const receiptExcludedTypes = new Set(['voice', 'audio', 'video', 'file', 'combine', 'cmd']);
 export interface Message {
   singleChat: { [key: string]: (ChatSDK.MessageBody | NoticeMessageBody)[] };
   groupChat: { [key: string]: (ChatSDK.MessageBody | NoticeMessageBody)[] };
@@ -520,41 +522,57 @@ class MessageStore {
   }
 
   sendChannelAck(cvs: CurrentConversation) {
+    if (cvs.conversationType === 'singleChat') {
+      this.sendSingleChatReadReceipts(cvs.conversationId);
+    }
     return this.rootStore.client.chatManager.clearConversationUnreadMessageCount({
       conversationId: cvs.conversationId,
       conversationType: cvs.conversationType,
     });
   }
 
+  sendSingleChatReadReceipts(conversationId: string) {
+    const userId = readUserId(this.rootStore.client);
+    const list = this.message.singleChat[conversationId] || [];
+    const messageIds = list.flatMap(message => {
+      const item = message as ChatSDK.MessageBody & { isChatThread?: boolean };
+      const messageId = item.msgServerId;
+      const from = item.from || '';
+      if (!messageId || sentReadReceiptIds.has(messageId)) return [];
+      if (!from || from === userId || from.startsWith(`${userId}/`)) return [];
+      if (item.isChatThread || receiptExcludedTypes.has(item.type)) return [];
+      return [messageId];
+    });
+    for (let start = 0; start < messageIds.length; start += 50) {
+      const batch = messageIds.slice(start, start + 50);
+      this.rootStore.client.chatManager
+        .sendMessageReadReceipts({
+          conversationId,
+          conversationType: 'singleChat',
+          messageIds: batch,
+        })
+        .then(() => {
+          batch.forEach(id => sentReadReceiptIds.add(id));
+        });
+    }
+  }
+
   updateMessageStatus(msgId: string, status: string) {
     setTimeout(() => {
       runInAction(() => {
-        const msg = this.message.byId.get(msgId);
-        if (!msg) {
-          // ack message
-          return; // console.error('not found message:', msgId);
-        }
-        const conversationId = getCvsIdFromMessage(msg as BaseMessageType);
-        // @ts-ignore
-        msg.status = status;
-        let i: number;
-        // @ts-ignore
-        const hasMsg = this.message[msg.conversationType][conversationId]?.find((item, index) => {
-          // @ts-ignore
-          if (item.msgLocalId == msgId || item.msgServerId == msgId) {
-            i = index;
-            return true;
+        const conversationTypes: ChatType[] = ['singleChat', 'groupChat', 'chatRoom'];
+        for (const conversationType of conversationTypes) {
+          const conversations = this.message[conversationType];
+          for (const conversationId of Object.keys(conversations)) {
+            const list = conversations[conversationId];
+            const index = getMessageIndex(list, msgId);
+            if (index < 0) continue;
+            const msg = list[index] as ChatSDK.MessageBody & { status?: string };
+            msg.status = status;
+            list.splice(index, 1, msg);
+            return;
           }
-        });
-        if (!hasMsg) {
-          return;
         }
-        // @ts-ignore
-        // const i = this.message[msg.conversationType][conversationId]?.indexOf(msg); // 聊天室没发送成功的消息不会存，会找不到这个会话或消息
-        // if (typeof i === 'undefined' || i == -1) return;
-        // @ts-ignore
-        this.message[msg.conversationType][conversationId].splice(i, 1, msg);
-        // this.message[conversationType][to][i] = msg;
       });
     }, 10);
   }
