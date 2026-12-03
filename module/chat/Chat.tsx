@@ -431,8 +431,8 @@ let Chat = forwardRef((props: ChatProps, ref) => {
       to: rtcMembers,
       // agoraUid: agoraUid,
       message: t(`Start a ${currentCall.callType == 2 ? 'video' : 'audio'} meeting`),
-      groupId: conf.groupId,
-      groupName: conf.groupName,
+      groupId: conf.groupId || currentCall.groupId,
+      groupName: conf.groupName || currentCall.groupName,
       accessToken: currentCall.accessToken,
       channel: currentCall.channel,
     };
