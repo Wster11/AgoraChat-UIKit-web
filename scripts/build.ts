@@ -15,7 +15,11 @@ const commonDir = path.resolve(__dirname, './common/');
 async function buildComponent() {
   await build();
   // await build(defineConfig(config) as InlineConfig);
-  const viteConfig = config as any;
+  const rawConfig = config as any;
+  const viteConfig =
+    typeof rawConfig === 'function'
+      ? await rawConfig({ command: 'build', mode: 'production' })
+      : rawConfig;
   const baseOutDir = viteConfig.build.outDir;
 
   // generateDTS(path.resolve(__dirname, `index.ts`));
