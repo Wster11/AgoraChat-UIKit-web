@@ -1,6 +1,5 @@
 import typescript from '@rollup/plugin-typescript';
 import { defineConfig } from 'vite';
-import dts from 'vite-plugin-dts';
 import path from 'path';
 import svgr from 'vite-plugin-svgr';
 import react from '@vitejs/plugin-react';
@@ -35,15 +34,20 @@ const resolvePath = (str: string) => path.resolve(__dirname, str);
 //     }),
 //   ],
 // };
-export default defineConfig({
-  plugins: [
-    dts({
-      outputDir: './build/types',
-      insertTypesEntry: true, // 插入TS 入口
-      copyDtsFiles: true, // 是否将源码里的 .d.ts 文件复制到 outputDir
-    }),
-    svgr(),
-  ],
+export default defineConfig(async ({ command }) => {
+  const plugins = [svgr()];
+  if (command === 'build') {
+    const { default: dts } = await import('vite-plugin-dts');
+    plugins.unshift(
+      dts({
+        outputDir: './build/types',
+        insertTypesEntry: true, // 插入TS 入口
+        copyDtsFiles: true, // 是否将源码里的 .d.ts 文件复制到 outputDir
+      }),
+    );
+  }
+  return {
+  plugins,
   build: {
     // rollupOptions,
     minify: true,
@@ -56,7 +60,7 @@ export default defineConfig({
     },
     rollupOptions: {
       // 确保外部化处理那些你不想打包进库的依赖
-      external: ['react', 'react-dom', 'mobx', 'mobx-react-lite'],
+      external: ['react', 'react-dom', 'mobx', 'mobx-react-lite', 'agora-chat'],
       output: {
         // 在 UMD 构建模式下为这些外部化的依赖提供一个全局变量
         globals: {
@@ -64,6 +68,7 @@ export default defineConfig({
           'react-dom': 'react-dom',
           mobx: 'mobx',
           'mobx-react-lite': 'mobxReactLite',
+          'agora-chat': 'agoraChat',
         },
       },
     },
@@ -77,6 +82,9 @@ export default defineConfig({
     // 配置路径别名
     alias: {
       '~': path.resolve(__dirname),
+      'module/': path.resolve(__dirname, 'module') + '/',
+      'component/': path.resolve(__dirname, 'component') + '/',
     },
   },
-} as any);
+  };
+});
