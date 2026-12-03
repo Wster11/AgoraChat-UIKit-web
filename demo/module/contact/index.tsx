@@ -36,24 +36,24 @@ class Test extends React.Component {
 
 const mockCSData: ConversationData = [
   {
-    chatType: 'singleChat',
+    conversationType: 'singleChat',
     conversationId: 'zd2',
     name: '张东2', // 昵称/群组名称
     time: Date.now(), // 时间
     unreadCount: 3, // 会话未读数
     lastMessage: {
-      type: 'txt',
+      type: 'text',
       msg: 'hello 张东',
     }, // 会话最后一条消息
   },
   {
-    chatType: 'singleChat',
+    conversationType: 'singleChat',
     conversationId: 'zd3',
     name: '张东3', // 昵称/群组名称
     time: Date.now(), // 时间
     unreadCount: 3, // 会话未读数
     lastMessage: {
-      type: 'txt',
+      type: 'text',
       msg: 'hello 张东3',
     }, // 会话最后一条消息
   },

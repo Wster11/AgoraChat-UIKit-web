@@ -42,8 +42,8 @@ rootStore.pinnedMessagesStore.messages = {
           operatorId: 'test',
           message: {
             id: '1189201674950937348',
-            type: 'txt',
-            chatType: 'groupChat',
+            type: 'text',
+            conversationType: 'groupChat',
             msg: 'Start a audio call',
             to: '182614118957057',
             from: 'zd3',
@@ -69,9 +69,9 @@ rootStore.pinnedMessagesStore.messages = {
 // More on component templates: https://storybook.js.org/docs/react/writing-stories/introduction#using-args
 const Template: StoryFn<typeof PinnedMessage> = args => {
   rootStore.conversationStore.setCurrentCvs({
-    chatType: 'groupChat',
+    conversationType: 'groupChat',
     conversationId: '20292712912182',
-    name: 'groupChat',
+    conversationName: 'groupChat',
     unreadCount: 0,
   });
   return (
@@ -89,9 +89,9 @@ const Template: StoryFn<typeof PinnedMessage> = args => {
 
 const DarkTemplate: StoryFn<typeof PinnedMessage> = args => {
   rootStore.conversationStore.setCurrentCvs({
-    chatType: 'groupChat',
+    conversationType: 'groupChat',
     conversationId: '20292712912182',
-    name: 'groupChat',
+    conversationName: 'groupChat',
     unreadCount: 0,
   });
   return (

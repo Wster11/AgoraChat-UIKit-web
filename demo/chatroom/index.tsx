@@ -32,9 +32,9 @@ const ChatApp = observer(() => {
   const [password, setPassword] = useState('');
   const [roomId, setRoomId] = useState('');
   const joinRoom = () => {
-    client
+    client.chatRoomManager
       .joinChatRoom({
-        roomId: roomId,
+        chatRoomId: roomId,
       })
       .then(() => {
         console.log('joinChatRoom success');
@@ -42,15 +42,14 @@ const ChatApp = observer(() => {
   };
   const login = () => {
     client
-      .open({
-        user: userId,
-        pwd: password,
-        //accessToken: '',
+      .login({
+        userId: userId,
+        token: password,
       })
       .then(res => {
         console.log('获取token成功');
 
-        client.getChatRooms({ pagenum: 1, pagesize: 20 }).then(res => {
+        client.chatRoomManager.getChatRoomList({ pageSize: 20 }).then(res => {
           console.log('getChatRooms', res);
         });
       });
@@ -58,8 +57,8 @@ const ChatApp = observer(() => {
   const renderMessage = message => {
     console.log('msg-', message);
     switch (message.type) {
-      case 'txt':
-        return <div>{message.msg}</div>;
+      case 'text':
+        return <div>{message.body?.content}</div>;
     }
   };
 
@@ -117,7 +116,7 @@ const ChatApp = observer(() => {
             // renderMessageList={() => (
             //   <MessageList
             //     conversation={{
-            //       chatType: 'chatRoom',
+            //       conversationType: 'chatRoom',
             //       conversationId: '229358390280194',
             //     }}
             //     renderMessage={renderMessage}

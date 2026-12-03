@@ -67,7 +67,7 @@ export default {
 
 rootStore.messageStore.setTyping(
   {
-    chatType: 'singleChat',
+    conversationType: 'singleChat',
     conversationId: 'zd2',
   },
   true,
@@ -76,7 +76,7 @@ rootStore.messageStore.setTyping(
 export const Primary = {
   args: {
     conversation: {
-      chatType: 'singleChat',
+      conversationType: 'singleChat',
       conversationId: 'zd2',
       name: 'Henry',
     },

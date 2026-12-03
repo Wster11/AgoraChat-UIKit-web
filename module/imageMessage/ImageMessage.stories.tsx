@@ -14,7 +14,7 @@ const description = {
     url: 'URL of the image',
     id: 'Unique identifier',
     to: 'Recipient ID',
-    chatType: 'Type of chat',
+    conversationType: 'Type of chat',
     bySelf: 'Sent by self',
     from: 'Sender ID',
     time: 'Timestamp',
@@ -34,7 +34,7 @@ const description = {
     url: '图片的URL',
     id: '唯一标识符',
     to: '接收者ID',
-    chatType: '聊天类型',
+    conversationType: '聊天类型',
     bySelf: '是否自己发送',
     from: '发送者ID',
     time: '时间戳',
@@ -86,7 +86,7 @@ export default {
 export const Primary = {
   args: {
     imageMessage: {
-      type: 'img',
+      type: 'image',
       file_length: 1024,
       file: {
         url: 'https://t7.baidu.com/it/u=848096684,3883475370&fm=193&f=GIF',
@@ -97,7 +97,7 @@ export const Primary = {
       url: 'https://t7.baidu.com/it/u=848096684,3883475370&fm=193&f=GIF',
       id: '1234567890',
       to: 'userId',
-      chatType: 'singleChat',
+      conversationType: 'singleChat',
       bySelf: true,
       from: 'myUserId',
       time: Date.now(),
@@ -114,7 +114,7 @@ export const Secondly = {
     type: 'secondly',
     direction: 'ltr',
     imageMessage: {
-      type: 'img',
+      type: 'image',
       file_length: 1024,
       file: {
         url: 'https://t7.baidu.com/it/u=848096684,3883475370&fm=193&f=GIF',
@@ -125,7 +125,7 @@ export const Secondly = {
       url: 'https://t7.baidu.com/it/u=848096684,3883475370&fm=193&f=GIF',
       id: '1234567890',
       to: 'userId',
-      chatType: 'singleChat',
+      conversationType: 'singleChat',
       bySelf: true,
       from: 'myUserId',
       time: Date.now(),

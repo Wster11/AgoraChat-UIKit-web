@@ -175,14 +175,20 @@ export default {
 // More on component templates: https://storybook.js.org/docs/react/writing-stories/introduction#using-args
 const Template: StoryFn<typeof MessageInput> = args => (
   <Provider initConfig={{ appKey: 'z#b' }}>
-    <MessageInput {...args} conversation={{ chatType: 'singleChat', conversationId: 'zd2' }} />
+    <MessageInput
+      {...args}
+      conversation={{ conversationType: 'singleChat', conversationId: 'zd2' }}
+    />
   </Provider>
 );
 
 const DarkTemplate: StoryFn<typeof MessageInput> = args => (
   <Provider initConfig={{ appKey: 'z#b' }} theme={{ mode: 'dark' }}>
     <div style={{ background: '#171a1c' }}>
-      <MessageInput {...args} conversation={{ chatType: 'singleChat', conversationId: 'zd2' }} />
+      <MessageInput
+        {...args}
+        conversation={{ conversationType: 'singleChat', conversationId: 'zd2' }}
+      />
     </div>
   </Provider>
 );
@@ -190,7 +196,10 @@ const DarkTemplate: StoryFn<typeof MessageInput> = args => (
 const SquareTemplate: StoryFn<typeof MessageInput> = args => (
   <Provider initConfig={{ appKey: 'z#b' }} theme={{ mode: 'light', componentsShape: 'square' }}>
     <div style={{ background: '#171a1c' }}>
-      <MessageInput {...args} conversation={{ chatType: 'singleChat', conversationId: 'zd2' }} />
+      <MessageInput
+        {...args}
+        conversation={{ conversationType: 'singleChat', conversationId: 'zd2' }}
+      />
     </div>
   </Provider>
 );

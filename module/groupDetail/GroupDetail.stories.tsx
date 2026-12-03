@@ -106,7 +106,7 @@ export const Default = {
   args: {
     conversation: {
       conversationId: '236518002196485',
-      chatType: 'groupChat',
+      conversationType: 'groupChat',
     },
   },
 };
@@ -117,7 +117,7 @@ export const Dark = {
   args: {
     conversation: {
       conversationId: '236518002196485',
-      chatType: 'groupChat',
+      conversationType: 'groupChat',
     },
   },
 };

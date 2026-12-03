@@ -103,11 +103,11 @@ export const Primary = {
   args: {
     type: 'primary',
     audioMessage: {
-      type: 'audio',
+      type: 'voice',
       filename: 'audio.wav',
       length: 3,
       file_length: 1024,
-      chatType: 'singleChat',
+      conversationType: 'singleChat',
       time: Date.now(),
       status: 'read',
       bySelf: true,
@@ -133,11 +133,11 @@ export const Secondly = {
     type: 'secondly',
     direction: 'ltr',
     audioMessage: {
-      type: 'audio',
+      type: 'voice',
       filename: 'audio.wav',
       length: 3,
       file_length: 1024,
-      chatType: 'singleChat',
+      conversationType: 'singleChat',
       time: Date.now(),
       status: 'read',
       bySelf: false,

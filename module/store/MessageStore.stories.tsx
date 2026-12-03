@@ -131,7 +131,7 @@ export default {
       control: 'object',
       description: description[lang].currentCVS,
       table: {
-        type: { summary: 'object', detail: '{conversationId: string, chatType: ChatType}' },
+        type: { summary: 'object', detail: '{conversationId: string, conversationType: ChatType}' },
         defaultValue: { summary: '{}' },
       },
     },

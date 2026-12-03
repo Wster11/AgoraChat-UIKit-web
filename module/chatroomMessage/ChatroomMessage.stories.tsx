@@ -74,11 +74,11 @@ export const textMessage = {
   render: Template,
   args: {
     message: {
-      type: 'txt',
+      type: 'text',
       msg: 'hello',
       id: '1234567890',
       to: 'chatroomId',
-      chatType: 'chatRoom',
+      conversationType: 'chatRoom',
       // bySelf: true,
       from: 'Leo',
       time: Date.now(),
@@ -93,14 +93,15 @@ export const giftMessage = {
     message: {
       id: '1231026004235920980',
       type: 'custom',
-      chatType: 'chatRoom',
+      conversationType: 'chatRoom',
       from: 'pev4pyzbwnutbp7a',
       to: '230164666580997',
-      customEvent: 'CHATROOMUIKITGIFT',
-      params: {},
-      customExts: {
-        chatroom_uikit_gift:
-          '{"giftId":"2665752a-e273-427c-ac5a-4b2a9c82b255","giftIcon":"https://fullapp.oss-cn-beijing.aliyuncs.com/uikit/pictures/gift/AUIKitGift1.png","giftName":"Heart","giftPrice":"1"}',
+      body: {
+        event: 'CHATROOMUIKITGIFT',
+        params: {
+          chatroom_uikit_gift:
+            '{"giftId":"2665752a-e273-427c-ac5a-4b2a9c82b255","giftIcon":"https://fullapp.oss-cn-beijing.aliyuncs.com/uikit/pictures/gift/AUIKitGift1.png","giftName":"Heart","giftPrice":"1"}',
+        },
       },
       ext: {
         chatroom_uikit_userInfo: {

@@ -55,7 +55,7 @@ export default {
         type: { summary: 'BaseMessageType' },
         details: {
           summary:
-            'new BaseMessageType({ id: "1189528432543795984", type: "txt", chatType: "singleChat", msg: "asd", to: "zd4", from: "zd2", ext: { em_at_list: [], msgQuote: { msgID: "1187658028808145668", msgPreview: "Start a video call", msgSender: "zd4", msgType: "txt" }, }, time: 1694523470608, onlineState: 3, })',
+            'new BaseMessageType({ id: "1189528432543795984", type: "txt", conversationType: "singleChat", msg: "asd", to: "zd4", from: "zd2", ext: { em_at_list: [], msgQuote: { msgID: "1187658028808145668", msgPreview: "Start a video call", msgSender: "zd4", msgType: "txt" }, }, time: 1694523470608, onlineState: 3, })',
         },
       },
     },
@@ -79,8 +79,8 @@ export const Primary = {
   args: {
     message: {
       id: '1189528432543795984',
-      type: 'txt',
-      chatType: 'singleChat',
+      type: 'text',
+      conversationType: 'singleChat',
       msg: 'asd',
       to: 'zd4',
       from: 'zd2',

@@ -9,7 +9,6 @@ import GroupDetail from '../../../module/groupDetail';
 import { Search } from '../../../component/input/Search';
 import Chat from '../../../module/chat';
 import Icon from '../../../component/icon';
-import AC from 'agora-chat';
 import { RootProvider } from '../../../module/store/rootContext';
 import rootStore from '../../../module/store/index';
 import { ConversationList, ConversationItem } from '../../../module/conversation';
@@ -73,7 +72,7 @@ const ChatApp: FC<any> = () => {
   console.log(11111, messages);
   const topConversation = () => {
     setCurrentConversation({
-      chatType: 'groupChat',
+      conversationType: 'groupChat',
       conversationId: '226377652568065',
       name: 'zd2',
       unreadCount: 0,
@@ -81,7 +80,7 @@ const ChatApp: FC<any> = () => {
     console.log(222, currentConversation);
     console.log('222', rootStore.conversationStore.currentCvs);
     topConversationInner({
-      chatType: 'groupChat',
+      conversationType: 'groupChat',
       conversationId: '226377652568065',
       lastMessage: {},
     });
@@ -97,15 +96,19 @@ const ChatApp: FC<any> = () => {
       arrow={false}
       avatar={<Avatar style={{ background: 'pink' }}>zd</Avatar>}
       textMessage={{
-        msg: msg.msg || 'hello',
-        type: 'txt',
-        id: '1234',
+        type: 'text',
+        msgLocalId: '1234',
+        msgServerId: '',
         to: 'zd5',
         from: 'zd2',
-        chatType: 'singleChat',
-        time: Date.now(),
+        sender: { userId: 'zd2' },
+        conversationId: 'zd5',
+        conversationType: 'singleChat',
+        timestamp: Date.now(),
+        sendStatus: 'sent',
         status: 'read',
         bySelf: true,
+        body: { content: msg.body?.content || 'hello' },
       }}
     ></TextMessage>
   );
@@ -148,9 +151,9 @@ const ChatApp: FC<any> = () => {
   const handleClickCvs = (cvs: any) => {
     return () => {
       rootStore.conversationStore.setCurrentCvs({
-        chatType: cvs.chatType,
+        conversationType: cvs.conversationType,
         conversationId: cvs.conversationId,
-        name: cvs.name,
+        conversationName: cvs.conversationName,
         unreadCount: 0,
       });
     };
@@ -202,7 +205,7 @@ const ChatApp: FC<any> = () => {
               rootStore.conversationStore.setSearchList([
                 {
                   conversationId: 'zd1',
-                  chatType: 'singleChat',
+                  conversationType: 'singleChat',
                 },
               ]);
               return false;
@@ -332,7 +335,7 @@ const ChatApp: FC<any> = () => {
                   ],
                   // suffixIcon: (
                   //   <div>
-                  //     {currentCvs.chatType !== 'singleChat' && (
+                  //     {currentCvs.conversationType !== 'singleChat' && (
                   //       <Icon type="PIN" onClick={show}></Icon>
                   //     )}
                   //     <Icon type="ELLIPSIS" onClick={showGroupSetting}></Icon>
@@ -350,7 +353,7 @@ const ChatApp: FC<any> = () => {
               {groupSettingVisible && (
                 <div style={{ width: '350px', borderLeft: '1px solid green' }}>
                   <GroupDetail
-                    conversation={{ chatType: 'groupChat', conversationId: cvsItem.conversationId }}
+                    conversation={{ conversationType: 'groupChat', conversationId: cvsItem.conversationId }}
                   ></GroupDetail>
                 </div>
               )}
@@ -381,7 +384,7 @@ const ChatApp: FC<any> = () => {
 
         {/* <div style={{ width: '350px', borderLeft: '1px solid green' }}>
           <ContactInfo
-            conversation={{ chatType: 'groupChat', conversationId: contactData.id }}
+            conversation={{ conversationType: 'groupChat', conversationId: contactData.id }}
           ></ContactInfo>
         </div> */}
       </div>

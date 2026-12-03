@@ -82,7 +82,7 @@ export const Primary = {
       id: '429727706260',
       to: 'zd2',
       from: 'zd4',
-      chatType: 'singleChat',
+      conversationType: 'singleChat',
       time: 1694681306249,
       deliverOnlineOnly: false,
       compatibleText: 'the combine message',
@@ -91,8 +91,8 @@ export const Primary = {
       messageList: [
         {
           id: '1185022473184217860',
-          type: 'audio',
-          chatType: 'singleChat',
+          type: 'voice',
+          conversationType: 'singleChat',
           from: 'zd4',
           to: 'zd2',
           url: 'http://a41-cn.easemob.com/41117440/383391/chatfiles/4b24f130-47e1-11ee-80af-fd4b8c914321?em-redirect=true&share-secret=SyTxOkfhEe6hCBG7YnsUau8y8s0rEj4_Y-mO5YhT8K1WjzqL',
@@ -115,8 +115,8 @@ export const Primary = {
         },
         {
           id: '1189366073632230160',
-          type: 'txt',
-          chatType: 'singleChat',
+          type: 'text',
+          conversationType: 'singleChat',
           msg: 'Start a audio call',
           to: 'zd4',
           from: 'zd2',
@@ -129,7 +129,7 @@ export const Primary = {
             ts: 1694485668297,
             msgType: 'rtcCallWithAgora',
             callerIMName: 'zd2',
-            chatType: 0,
+            conversationType: 0,
             em_push_ext: {
               type: 'call',
               custom: {
@@ -145,8 +145,8 @@ export const Primary = {
         },
         {
           id: '1189528432543795984',
-          type: 'txt',
-          chatType: 'singleChat',
+          type: 'text',
+          conversationType: 'singleChat',
           msg: 'asd',
           to: 'zd4',
           from: 'zd2',
@@ -183,7 +183,7 @@ export const Secondly = {
       id: '429727706260',
       to: 'zd2',
       from: 'zd4',
-      chatType: 'singleChat',
+      conversationType: 'singleChat',
       time: 1694681306249,
       deliverOnlineOnly: false,
       compatibleText: 'the combine message',
@@ -192,8 +192,8 @@ export const Secondly = {
       messageList: [
         {
           id: '1185022473184217860',
-          type: 'audio',
-          chatType: 'singleChat',
+          type: 'voice',
+          conversationType: 'singleChat',
           from: 'zd4',
           to: 'zd2',
           url: 'http://a41-cn.easemob.com/41117440/383391/chatfiles/4b24f130-47e1-11ee-80af-fd4b8c914321?em-redirect=true&share-secret=SyTxOkfhEe6hCBG7YnsUau8y8s0rEj4_Y-mO5YhT8K1WjzqL',
@@ -216,8 +216,8 @@ export const Secondly = {
         },
         {
           id: '1189366073632230160',
-          type: 'txt',
-          chatType: 'singleChat',
+          type: 'text',
+          conversationType: 'singleChat',
           msg: 'Start a audio call',
           to: 'zd4',
           from: 'zd2',
@@ -230,7 +230,7 @@ export const Secondly = {
             ts: 1694485668297,
             msgType: 'rtcCallWithAgora',
             callerIMName: 'zd2',
-            chatType: 0,
+            conversationType: 0,
             em_push_ext: {
               type: 'call',
               custom: {
@@ -246,8 +246,8 @@ export const Secondly = {
         },
         {
           id: '1189528432543795984',
-          type: 'txt',
-          chatType: 'singleChat',
+          type: 'text',
+          conversationType: 'singleChat',
           msg: 'asd',
           to: 'zd4',
           from: 'zd2',

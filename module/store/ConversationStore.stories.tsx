@@ -77,7 +77,7 @@ export default {
           summary: 'object',
           detail: `{
     conversationId: string;
-    chatType: ChatType;
+    conversationType: ChatType;
     name?: string;
     unreadCount?: number;
 }`,
@@ -91,7 +91,7 @@ export default {
         type: {
           summary: 'array',
           detail: `{
-    chatType: 'singleChat' | 'groupChat';
+    conversationType: 'singleChat' | 'groupChat';
     conversationId: string;
     lastMessage: Exclude<ChatSDK.MessageBody, ChatSDK.ReadMsgBody | ChatSDK.DeliveryMsgBody>;
     unreadCount: number;
@@ -112,7 +112,7 @@ export default {
         type: {
           summary: 'array',
           detail: `{
-    chatType: 'singleChat' | 'groupChat';
+    conversationType: 'singleChat' | 'groupChat';
     conversationId: string;
     lastMessage: Exclude<ChatSDK.MessageBody, ChatSDK.ReadMsgBody | ChatSDK.DeliveryMsgBody>;
     unreadCount: number;
@@ -146,7 +146,7 @@ export default {
           summary: 'function',
           detail: `(currentCvs: {
   conversationId: string;
-  chatType: ChatType;
+  conversationType: ChatType;
   name?: string;
   unreadCount?: number;
 }) => void`,

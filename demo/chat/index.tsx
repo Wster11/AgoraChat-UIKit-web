@@ -16,17 +16,14 @@ import { MessageList } from '../../module/chat/MessageList';
 import MessageEditor from '../../module/messageInput';
 import { TextMessage } from '../../module/textMessage';
 import './index.css';
-import { useSDK } from '../../module/hooks/useSDK';
 
 const ChatApp = () => {
   const client = useClient();
-  const { ChatSDK } = useSDK();
   useEffect(() => {
     client &&
-      client
-        .open({
-          user: 'zd1',
-          pwd: '1',
+      client.login({
+          userId: 'zd1',
+          token: '',
         })
         .then(res => {
           console.log('获取token成功', res, rootStore.client);
@@ -36,7 +33,7 @@ const ChatApp = () => {
   // create a conversation
   const setCurrentCvs = () => {
     rootStore.conversationStore.setCurrentCvs({
-      chatType: 'singleChat',
+      conversationType: 'singleChat',
       conversationId: '13681272808',
       lastMessage: {},
     });
@@ -55,7 +52,7 @@ const ChatApp = () => {
     );
   };
   const renderMessage = msg => {
-    if (msg.type === 'txt') {
+    if (msg.type === 'text') {
       return renderTxtMsg(msg);
     } else if (msg.type === 'custom') {
       return renderCustomMsg(msg);
@@ -80,12 +77,11 @@ const ChatApp = () => {
   // Implement Sending Custom Messages
 
   const sendCustomMessage = () => {
-    const customMsg = ChatSDK.message.create({
-      type: 'custom',
-      to: '13681272808', // Need to be the user ID of the current conversation
-      chatType: 'singleChat',
-      customEvent: 'CARD',
-      customExts: {
+    const customMsg = rootStore.client.chatManager.createCustomMessage({
+      conversationId: '13681272808',
+      conversationType: 'singleChat',
+      event: 'CARD',
+      params: {
         id: 'userId3',
       },
     });
@@ -98,7 +94,7 @@ const ChatApp = () => {
     return (
       <div>
         <h1>Business Card </h1>
-        <div>{msg.customExts.id}</div>
+        <div>{msg.body?.params?.id}</div>
       </div>
     );
   };

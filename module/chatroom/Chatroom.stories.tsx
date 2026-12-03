@@ -121,9 +121,9 @@ export default {
 // More on component templates: https://storybook.js.org/docs/react/writing-stories/introduction#using-args
 
 rootStore.conversationStore.setCurrentCvs({
-  chatType: 'singleChat',
+  conversationType: 'singleChat',
   conversationId: 'zd2',
-  name: 'Henry',
+  conversationName: 'Henry',
 });
 
 const DefaultTemplate: StoryFn<typeof Chatroom> = args => (

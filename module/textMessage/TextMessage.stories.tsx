@@ -139,11 +139,11 @@ export const Primary = {
 
   args: {
     textMessage: {
-      type: 'txt',
+      type: 'text',
       msg: 'hello',
       id: '1234567890',
       to: 'userId',
-      chatType: 'singleChat',
+      conversationType: 'singleChat',
       bySelf: true,
       from: 'myUserId',
       time: Date.now(),
@@ -163,8 +163,8 @@ export const TextMessageWithReply = {
   args: {
     textMessage: {
       id: '1189528432543795984',
-      type: 'txt',
-      chatType: 'singleChat',
+      type: 'text',
+      conversationType: 'singleChat',
       msg: 'asd',
       to: 'zd4',
       from: 'zd2',

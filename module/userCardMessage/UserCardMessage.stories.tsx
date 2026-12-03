@@ -101,17 +101,19 @@ export const Primary = {
       type: 'custom',
       id: '1234567890',
       to: 'userId',
-      chatType: 'singleChat',
+      conversationType: 'singleChat',
       bySelf: true,
       from: 'myUserId',
       time: Date.now(),
       status: 'sent',
-      customEvent: 'userCard',
-      customExts: {
-        uid: 'zd2',
-        nickname: 'Tom',
-        avatar:
-          'https://accktvpic.oss-cn-beijing.aliyuncs.com/pic/sample_avatar/sample_avatar_1.png',
+      body: {
+        event: 'userCard',
+        params: {
+          uid: 'zd2',
+          nickname: 'Tom',
+          avatar:
+            'https://accktvpic.oss-cn-beijing.aliyuncs.com/pic/sample_avatar/sample_avatar_1.png',
+        },
       },
     },
   },
@@ -127,17 +129,19 @@ export const Secondly = {
       type: 'custom',
       id: '1234567890',
       to: 'userId',
-      chatType: 'singleChat',
+      conversationType: 'singleChat',
       bySelf: false,
       from: 'myUserId',
       time: Date.now(),
       status: 'sent',
-      customEvent: 'userCard',
-      customExts: {
-        uid: 'zd2',
-        nickname: 'Tom',
-        avatar:
-          'https://accktvpic.oss-cn-beijing.aliyuncs.com/pic/sample_avatar/sample_avatar_1.png',
+      body: {
+        event: 'userCard',
+        params: {
+          uid: 'zd2',
+          nickname: 'Tom',
+          avatar:
+            'https://accktvpic.oss-cn-beijing.aliyuncs.com/pic/sample_avatar/sample_avatar_1.png',
+        },
       },
     },
   },

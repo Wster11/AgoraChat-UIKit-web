@@ -1,6 +1,6 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import TextMessage from '../../../module/textMessage';
+import { TextMessage } from '../../../module/textMessage';
 import BaseMessage from '../../../module/baseMessage';
 import FileMessage from '../../../module/fileMessage';
 import AudioMessage from '../../../module/audioMessage';
@@ -16,7 +16,7 @@ ReactDOM.createRoot(document.getElementById('messageRoot') as Element).render(
 				to: 'zd3',
 				time: Date.now(),
 				msg: 'hello',
-				chatType: 'singleChat',
+				conversationType: 'singleChat',
 				status: 'sent',
 			}}
 		>
@@ -32,7 +32,7 @@ ReactDOM.createRoot(document.getElementById('messageRoot') as Element).render(
 				from: 'zd1',
 				to: 'zd2',
 				id: '12313',
-				chatType: 'singleChat',
+				conversationType: 'singleChat',
 				time: 123123123,
 				file: {
 					url: 'http://baidu.com',
@@ -51,7 +51,7 @@ ReactDOM.createRoot(document.getElementById('messageRoot') as Element).render(
 				from: 'zd1',
 				to: 'zd2',
 				id: '12313',
-				chatType: 'singleChat',
+				conversationType: 'singleChat',
 				time: 123123123,
 				file: {
 					url: 'http://baidu.com',
@@ -66,9 +66,9 @@ ReactDOM.createRoot(document.getElementById('messageRoot') as Element).render(
 				id: '12',
 				from: 'zd1',
 				to: 'zd2',
-				chatType: 'singleChat',
+				conversationType: 'singleChat',
 				time: 123123,
-				type: 'audio',
+				type: 'voice',
 				file: {},
 				filename: 'audio name',
 				length: 122,
@@ -82,7 +82,7 @@ ReactDOM.createRoot(document.getElementById('messageRoot') as Element).render(
 				id: '12',
 				from: 'zd1',
 				to: 'zd2',
-				chatType: 'singleChat',
+				conversationType: 'singleChat',
 				time: 123123,
 			}}
 		></NoticeMessage>
@@ -93,7 +93,7 @@ ReactDOM.createRoot(document.getElementById('messageRoot') as Element).render(
 				id: '12',
 				from: 'zd1',
 				to: 'zd2',
-				chatType: 'singleChat',
+				conversationType: 'singleChat',
 				time: 123123,
 			}}
 		></NoticeMessage>
@@ -104,7 +104,7 @@ ReactDOM.createRoot(document.getElementById('messageRoot') as Element).render(
 				id: '1232',
 				from: 'zd2',
 				to: 'zd1',
-				chatType: 'singleChat',
+				conversationType: 'singleChat',
 				time: 123,
 				file: {
 					url: 'https://img1.baidu.com/it/u=676209011,1037182545&fm=253&fmt=auto&app=120&f=JPEG?w=1280&h=800',
@@ -124,7 +124,7 @@ ReactDOM.createRoot(document.getElementById('messageRoot') as Element).render(
 				id: '1232',
 				from: 'zd2',
 				to: 'zd1',
-				chatType: 'singleChat',
+				conversationType: 'singleChat',
 				time: 123,
 				file: {
 					url: 'https://img1.baidu.com/it/u=676209011,1037182545&fm=253&fmt=auto&app=120&f=JPEG?w=1280&h=800',
@@ -141,7 +141,7 @@ ReactDOM.createRoot(document.getElementById('messageRoot') as Element).render(
 				id: '1232',
 				from: 'zd2',
 				to: 'zd1',
-				chatType: 'singleChat',
+				conversationType: 'singleChat',
 				time: 123,
 				file: {
 					url: 'https://tupian.qqw21.com/article/UploadPic/2015-2/2015292145190056.jpg',

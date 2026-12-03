@@ -185,9 +185,9 @@ export default {
 } as Meta<React.FC<ChatProps>>;
 
 rootStore.conversationStore.setCurrentCvs({
-  chatType: 'singleChat',
+  conversationType: 'singleChat',
   conversationId: 'zd2',
-  name: 'Henry',
+  conversationName: 'Henry',
 });
 
 const DefaultTemplate: StoryFn<React.FC<ChatProps>> = args => (
