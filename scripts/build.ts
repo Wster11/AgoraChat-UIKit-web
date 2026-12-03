@@ -24,10 +24,26 @@ async function buildComponent() {
 
   // generateDTS(path.resolve(__dirname, `index.ts`));
 
-  packageJson.main = 'ChatUI.umd.js';
-  packageJson.module = 'ChatUI.esm.js';
-  packageJson.types = 'ChatUI.d.ts';
-  fs.outputFile(path.resolve(baseOutDir, `package.json`), JSON.stringify(packageJson, null, 2));
+  const published = {
+    ...packageJson,
+    main: 'ChatUI.umd.js',
+    types: 'types/ChatUI.d.ts',
+    dependencies: { ...packageJson.dependencies },
+    devDependencies: { ...packageJson.devDependencies },
+  };
+  delete published.module;
+  // The published package lives in ./build, so these file: paths move up one directory.
+  if (published.dependencies['chat-callkit'] === 'file:../AgoraChat-CallKit-web') {
+    published.dependencies['chat-callkit'] = 'file:../../AgoraChat-CallKit-web';
+  }
+  if (published.devDependencies['agora-chat'] === 'file:../../websdk2/agora-chat-2.0.0.tgz') {
+    published.devDependencies['agora-chat'] = 'file:../../../websdk2/agora-chat-2.0.0.tgz';
+  }
+  fs.outputFile(path.resolve(baseOutDir, `package.json`), JSON.stringify(published, null, 2));
+  await fs.copyFile(
+    path.resolve(__dirname, 'scripts/package-entry.d.ts'),
+    path.resolve(baseOutDir, 'types/index.d.ts'),
+  );
 
   const baseComponentsDir = fs.readdirSync(srcDir).filter(name => {
     // 只要目录不要文件，且里面包含index.ts
