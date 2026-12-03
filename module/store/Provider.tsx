@@ -2,7 +2,7 @@ import React, { useEffect, ReactNode, memo, useMemo } from 'react';
 import { RootProvider } from './rootContext';
 import rootStore from './index';
 
-import { chatSDK, ChatSDK } from '../SDK';
+import { ChatClient, UIKIT_MANAGERS } from '../SDK';
 import { useEventHandler } from '../hooks/chat';
 
 import { initReactI18next } from 'react-i18next';
@@ -128,36 +128,32 @@ const Provider: React.FC<ProviderProps> = props => {
     appId,
     msyncUrl,
     restUrl,
-    isHttpDNS = true,
     useReplacedMessageContents,
     deviceId,
     isFixedDeviceId = true,
     useOwnUploadFun = false,
   } = initConfig;
 
-  //@ts-ignore
-  const initOptions: ChatSDK.ConnectionParameters = {
-    delivery: true,
-    url: msyncUrl,
-    apiUrl: restUrl,
-    isHttpDNS,
-    deviceId,
-    useReplacedMessageContents,
-    isFixedDeviceId,
-    useOwnUploadFun,
-    //@ts-ignore
-    uikitVersion: '2.1.0',
-  };
-
-  if (appKey) {
-    initOptions.appKey = appKey;
-  } else if (appId) {
-    //@ts-ignore
-    initOptions.appId = appId;
-  }
-
   const client = useMemo(() => {
-    return new chatSDK.connection(initOptions);
+    const serverUrls =
+      msyncUrl || restUrl
+        ? {
+            wsUrl: msyncUrl,
+            restApiUrl: restUrl,
+          }
+        : undefined;
+    const identity = appKey ? { appKey } : { appId: appId as string };
+    return ChatClient.init({
+      ...identity,
+      useFixedDeviceId: isFixedDeviceId,
+      enableDeliveryReceipt: true,
+      useReplacedMessageContents,
+      useCustomAttachmentUpload: useOwnUploadFun,
+      deviceId,
+      serviceConfig: serverUrls ? { serverUrls } : undefined,
+      uiKitVersion: '2.1.0',
+      managers: UIKIT_MANAGERS,
+    });
   }, [appKey, appId]);
   rootStore.setClient(client);
   rootStore.setInitConfig(initConfig);
@@ -181,9 +177,9 @@ const Provider: React.FC<ProviderProps> = props => {
   useEffect(() => {
     if (initConfig.userId && initConfig.token) {
       client
-        .open({
-          user: initConfig.userId.toLowerCase(),
-          agoraToken: initConfig.token,
+        .login({
+          userId: initConfig.userId.toLowerCase(),
+          token: initConfig.token,
         })
         .then(() => {
           eventHandler.dispatchSuccess('open');
@@ -192,17 +188,7 @@ const Provider: React.FC<ProviderProps> = props => {
           eventHandler.dispatchError('open', err);
         });
     } else if (initConfig.userId && initConfig.password) {
-      client
-        .open({
-          user: initConfig.userId,
-          pwd: initConfig.password,
-        })
-        .then(() => {
-          eventHandler.dispatchSuccess('open');
-        })
-        .catch(err => {
-          eventHandler.dispatchError('open', err);
-        });
+      eventHandler.dispatchError('open', new Error('Password login was removed. Pass a token.'));
     }
   }, [initConfig.userId, initConfig.token]);
 

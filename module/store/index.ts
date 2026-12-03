@@ -11,7 +11,7 @@ import ConversationStore, {
 import AddressStore, { MemberRole, MemberItem, GroupItem, AppUserInfo } from './AddressStore';
 import ThreadStore, { ThreadData, CurrentThread } from './ThreadStore';
 import PinnedMessagesStore from './PinnedMessagesStore';
-import { ChatSDK } from 'module/SDK';
+import { UIKitClient } from 'module/SDK';
 import { clearPageNum } from '../hooks/useConversation';
 import { clearPageNum as chatroomClearPageNum } from '../hooks/useChatroomMember';
 import { ProviderProps } from '../store/Provider';
@@ -30,11 +30,11 @@ class RootStore {
   addressStore;
   threadStore;
   pinnedMessagesStore;
-  client: ChatSDK.Connection;
+  client: UIKitClient;
   loginState = false;
   initConfig: ProviderProps['initConfig'] = { appKey: '' };
   constructor() {
-    this.client = {} as ChatSDK.Connection;
+    this.client = {} as UIKitClient;
     this.messageStore = new MessageStore(this);
     this.conversationStore = new ConversationStore(this);
     this.addressStore = new AddressStore();
@@ -51,7 +51,7 @@ class RootStore {
     });
   }
 
-  setClient(client: ChatSDK.Connection) {
+  setClient(client: UIKitClient) {
     this.client = client;
   }
 

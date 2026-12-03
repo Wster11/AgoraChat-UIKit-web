@@ -1,11 +1,11 @@
 import React, { useEffect } from 'react';
-import { ChatSDK } from 'module/SDK';
+import { UIKitClient } from 'module/SDK';
 import rootStore, { RootStore } from './index';
 // import client from './agoraChatConfig';
 
 export interface RootConsumerProps {
   rootStore: RootStore;
-  client: ChatSDK.Connection;
+  client: UIKitClient;
 }
 
 export interface ContextProps {
@@ -28,7 +28,7 @@ export interface ContextProps {
         appId: string;
       }
   );
-  client: ChatSDK.Connection;
+  client: UIKitClient;
   features?: {
     chat?: {
       header?: {
@@ -115,7 +115,7 @@ export interface ContextProps {
 export const RootContext = React.createContext<ContextProps>({
   rootStore: {} as RootStore,
   initConfig: {} as { appKey?: string; appId: string } | { appKey: string; appId?: string },
-  client: {} as ChatSDK.Connection,
+  client: {} as UIKitClient,
   reactionConfig: { map: {} },
   theme: {},
   presenceMap: {},

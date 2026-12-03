@@ -1,5 +1,20 @@
-import { ChatSDK } from '../SDK';
+import type {
+  CombineMessageBody,
+  CustomMessageBody,
+  FileMessageBody,
+  ImageMessageBody,
+  Message,
+  TextMessageBody,
+  VideoMessageBody,
+  VoiceMessageBody,
+} from 'agora-chat';
 export type ChatType = 'singleChat' | 'groupChat' | 'chatRoom';
+
+export type UIMessage = Message & {
+  status?: MessageStatus;
+  bySelf?: boolean;
+  printed?: boolean;
+};
 
 export type MessageStatus =
   | 'received'
@@ -76,104 +91,10 @@ enum ONLINESTATETYPE {
   NONE = 3,
 }
 
-interface BaseMessage {
-  id: string;
-  to: string;
-  from: string;
-  chatType: ChatType;
-  time: number;
-  ext?: { [key: string]: any };
-  msgConfig?: {
-    allowGroupAck: boolean;
-    languages?: string[];
-  };
-  isChatThread?: boolean;
-  priority?: MessagePriority;
-  reactions?: Reaction[];
-  chatThreadOverview?: ChatThreadOverview;
-  onlineState?: ONLINESTATETYPE;
-  status: MessageStatus;
-  bySelf: boolean;
-}
-
-export interface FileMessageType extends BaseMessage {
-  type: 'file';
-  file: FileObj;
-  filename: string;
-  file_length: number;
-  url: string;
-  body?: {
-    url: string;
-    type: string;
-    filename: string;
-  };
-}
-
-export interface TextMessageType extends BaseMessage {
-  type: 'txt';
-  msg: string;
-  modifiedInfo: ChatSDK.ModifiedMsgInfo;
-}
-
-export interface CustomMessageType extends BaseMessage {
-  type: 'custom';
-  customEvent: string;
-  customExts: { [key: string]: any };
-}
-
-export interface ImageMessageType extends BaseMessage {
-  type: 'img';
-  file: FileObj;
-  width?: number;
-  height?: number;
-  file_length?: number;
-  fileInputId?: string;
-  thumb?: string;
-  thumb_secret?: string;
-  secret?: string;
-  url: string;
-  body?: {
-    url: string;
-    type: string;
-    filename: string;
-  };
-}
-
-export interface AudioMessageType extends BaseMessage {
-  type: 'audio';
-  filename: string;
-  length: number;
-  file_length: number;
-  url?: string;
-  secret?: string;
-  filetype?: string;
-  body?: {
-    url: string;
-    type: string;
-    filename: string;
-  };
-  file: {
-    url: string;
-    filename: string;
-    filetype: 'audio';
-    data: File;
-    length: number;
-    duration: number;
-  };
-}
-
-export interface VideoMessageType extends BaseMessage {
-  type: 'video';
-  file: object;
-  filename: string;
-  length: number;
-  file_length: number;
-  url?: string;
-  secret?: string;
-  filetype?: string;
-  body?: {
-    url: string;
-    type: string;
-    filename: string;
-  };
-}
+export type TextMessageType = UIMessage & { type: 'text'; body: TextMessageBody };
+export type ImageMessageType = UIMessage & { type: 'image'; body: ImageMessageBody };
+export type FileMessageType = UIMessage & { type: 'file'; body: FileMessageBody };
+export type AudioMessageType = UIMessage & { type: 'voice'; body: VoiceMessageBody };
+export type VideoMessageType = UIMessage & { type: 'video'; body: VideoMessageBody };
+export type CustomMessageType = UIMessage & { type: 'custom'; body: CustomMessageBody };
+export type CombineMessageType = UIMessage & { type: 'combine'; body: CombineMessageBody };
