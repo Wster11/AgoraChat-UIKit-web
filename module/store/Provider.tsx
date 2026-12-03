@@ -147,6 +147,7 @@ const Provider: React.FC<ProviderProps> = props => {
       ...identity,
       useFixedDeviceId: isFixedDeviceId,
       enableDeliveryReceipt: true,
+      enableSyncData: ['conversation', 'contact', 'group'],
       useReplacedMessageContents,
       useCustomAttachmentUpload: useOwnUploadFun,
       deviceId,

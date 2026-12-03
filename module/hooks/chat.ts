@@ -48,6 +48,27 @@ const useEventHandler = (props: ProviderProps) => {
       onDisconnected: () => {
         rootStore.setLoginState(false);
       },
+      onSyncDataFinished: payload => {
+        if (payload.status !== 'success') return;
+        if (payload.dataType === 'contact') {
+          addressStore.setContacts(
+            client.contactManager.getContacts().map(item => ({
+              userId: item.userId,
+              nickname: item.remark || '',
+              remark: item.remark,
+            })),
+          );
+          return;
+        }
+        if (payload.dataType === 'group') {
+          addressStore.setGroups(
+            client.groupManager.getJoinedGroupList().map(group => ({
+              groupid: group.groupId,
+              groupname: group.name,
+            })) as any,
+          );
+        }
+      },
     });
 
     client.chatManager?.addEventHandler('UIKitMessage', {
