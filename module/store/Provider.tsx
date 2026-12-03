@@ -151,7 +151,7 @@ const Provider: React.FC<ProviderProps> = props => {
       useCustomAttachmentUpload: useOwnUploadFun,
       deviceId,
       serviceConfig: serverUrls ? { serverUrls } : undefined,
-      uiKitVersion: '2.1.0',
+      uiKitVersion: '3.0.0',
       managers: UIKIT_MANAGERS,
     });
   }, [appKey, appId]);

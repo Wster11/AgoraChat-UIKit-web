@@ -1,6 +1,6 @@
 {
   "name": "agora-chat-uikit",
-  "version": "2.1.0",
+  "version": "3.0.0",
   "description": "",
   "main": "index.js",
   "type": "commonjs",
@@ -34,7 +34,6 @@
     "agora-chat": "2.0.0"
   },
   "devDependencies": {
-    "agora-chat": "file:../../websdk2/agora-chat-2.0.0.tgz",
     "@babel/core": "^7.20.2",
     "@babel/preset-env": "^7.20.2",
     "@babel/preset-react": "^7.18.6",
@@ -56,6 +55,7 @@
     "@typescript-eslint/parser": "^7.9.0",
     "@vitest/coverage-c8": "^0.25.1",
     "acorn-jsx": "^5.3.2",
+    "agora-chat": "file:../../websdk2/agora-chat-2.0.0.tgz",
     "axios": "^1.5.0",
     "babel-loader": "^8.3.0",
     "eslint": "^8.57.0",
@@ -83,7 +83,7 @@
     "@testing-library/jest-dom": "^5.16.5",
     "@types/react": "^18.0.25",
     "ahooks": "^3.7.5",
-    "chat-callkit": "1.2.0",
+    "chat-callkit": "file:../AgoraChat-CallKit-web",
     "classnames": "^2.3.2",
     "core-js": "3",
     "i18next": "^22.4.14",
