@@ -9,7 +9,7 @@ import { AudioPlayer } from './AudioPlayer';
 import rootStore from '../store/index';
 import { observer } from 'mobx-react-lite';
 import { getCvsIdFromMessage } from '../utils';
-import { chatSDK, ChatSDK } from '../SDK';
+import { ChatSDK, readUserId } from '../SDK';
 import { usePinnedMessage } from '../hooks/usePinnedMessage';
 import { RootContext } from '../store/rootContext';
 
@@ -43,16 +43,9 @@ const AudioMessage = (props: AudioMessageProps) => {
   } = props;
 
   const audioRef = useRef(null);
-  const {
-    url,
-    file_length,
-    length,
-    file,
-    time: messageTime,
-    from,
-    status,
-    reactions,
-  } = audioMessage;
+  const { from, status, reactions, body, timestamp: messageTime } = audioMessage;
+  const url = body.url;
+  const length = body.duration;
   // const duration = body.length
   const { getPrefixCls } = React.useContext(ConfigContext);
   const prefixCls = getPrefixCls('message-audio', customizePrefixCls);
@@ -62,14 +55,14 @@ const AudioMessage = (props: AudioMessageProps) => {
 
   let { bySelf } = audioMessage;
   if (typeof bySelf == 'undefined') {
-    bySelf = from == rootStore.client.context.userId;
+    bySelf = from == readUserId(rootStore.client);
   }
   const bubbleType = type ? type : bySelf ? 'primary' : 'secondly';
 
   const { pinMessage } = usePinnedMessage({
     conversation: {
       conversationId: getCvsIdFromMessage(audioMessage),
-      conversationType: audioMessage.chatType,
+      conversationType: audioMessage.conversationType,
     },
   });
   const classString = classNames(
@@ -83,20 +76,18 @@ const AudioMessage = (props: AudioMessageProps) => {
 
   const [sourceUrl, setUrl] = useState<string | null>(null);
   useEffect(() => {
-    if (!audioMessage.url) return;
-    const options = {
-      url: audioMessage.url as string,
-      headers: {
-        Accept: 'audio/mp3',
-      },
-      onFileDownloadComplete: function (response: any) {
-        const objectUrl = chatSDK.utils.parseDownloadResponse.call(rootStore.client, response);
-        setUrl(objectUrl);
-      },
-      onFileDownloadError: function () {},
+    if (!url) return;
+    let cancelled = false;
+    fetch(url)
+      .then(response => response.blob())
+      .then(blob => {
+        if (!cancelled) setUrl(URL.createObjectURL(blob));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
     };
-    chatSDK.utils.download.call(rootStore.client, options);
-  }, [audioMessage.url]);
+  }, [url]);
   const playAudio = () => {
     const preventDefault = onClick && onClick(audioMessage);
     if (preventDefault === true) return;
@@ -108,20 +99,23 @@ const AudioMessage = (props: AudioMessageProps) => {
 
     // 消息是发给自己的单聊消息，回复read ack， 引用、转发的消息、已经是read状态的消息，不发read ack
     if (
-      audioMessage.chatType == 'singleChat' &&
-      audioMessage.from != rootStore.client.context.userId &&
+      audioMessage.conversationType == 'singleChat' &&
+      audioMessage.from != readUserId(rootStore.client) &&
       audioMessage.status != 'read' &&
       !audioMessage.isChatThread &&
-      audioMessage.to == rootStore.client.context.userId
+      audioMessage.to == readUserId(rootStore.client)
     ) {
-      rootStore.messageStore.sendReadAck(audioMessage.id, audioMessage.from);
+      rootStore.messageStore.sendReadAck(
+        audioMessage.msgServerId || audioMessage.msgLocalId,
+        audioMessage.from,
+      );
     }
   };
   const handlePlayEnd = () => {
     setPlayStatus(false);
   };
 
-  const duration = Number.isInteger(length) ? length : file.duration || 0;
+  const duration = Number.isInteger(length) ? length : 0;
   const style = {
     width: `calc(${duration}% + 40px)`,
     maxWidth: `calc(100% - 128px)`,
@@ -135,17 +129,17 @@ const AudioMessage = (props: AudioMessageProps) => {
     const conversationId = getCvsIdFromMessage(audioMessage);
     rootStore.messageStore.deleteMessage(
       {
-        chatType: audioMessage.chatType,
+        conversationType: audioMessage.conversationType,
         conversationId: conversationId,
       },
       // @ts-ignore
-      audioMessage.mid || audioMessage.id,
+      audioMessage.msgServerId || audioMessage.msgLocalId,
     );
   };
 
   const handlePinMessage = () => {
     //@ts-ignore
-    pinMessage(audioMessage.mid || audioMessage.id);
+    pinMessage(audioMessage.msgServerId || audioMessage.msgLocalId);
   };
 
   const handleClickEmoji = (emojiString: string) => {
@@ -153,11 +147,11 @@ const AudioMessage = (props: AudioMessageProps) => {
 
     rootStore.messageStore.addReaction(
       {
-        chatType: audioMessage.chatType,
+        conversationType: audioMessage.conversationType,
         conversationId: conversationId,
       },
       // @ts-ignore
-      audioMessage.mid || audioMessage.id,
+      audioMessage.msgServerId || audioMessage.msgLocalId,
       emojiString,
     );
   };
@@ -166,11 +160,11 @@ const AudioMessage = (props: AudioMessageProps) => {
     const conversationId = getCvsIdFromMessage(audioMessage);
     rootStore.messageStore.deleteReaction(
       {
-        chatType: audioMessage.chatType,
+        conversationType: audioMessage.conversationType,
         conversationId: conversationId,
       },
       // @ts-ignore
-      audioMessage.mid || audioMessage.id,
+      audioMessage.msgServerId || audioMessage.msgLocalId,
       emojiString,
     );
   };
@@ -182,22 +176,22 @@ const AudioMessage = (props: AudioMessageProps) => {
         if (item.count > 3 && item.userList.length <= 3) {
           rootStore.messageStore.getReactionUserList(
             {
-              chatType: audioMessage.chatType,
+              conversationType: audioMessage.conversationType,
               conversationId: conversationId,
             },
             // @ts-ignore
-            textMessage.mid || textMessage.id,
+            textMessage.msgServerId || textMessage.msgLocalId,
             emojiString,
           );
         }
 
         if (item.isAddedBySelf) {
-          const index = item.userList.indexOf(rootStore.client.user);
+          const index = item.userList.indexOf(readUserId(rootStore.client));
           if (index > -1) {
             const findItem = item.userList.splice(index, 1)[0];
             item.userList.unshift(findItem);
           } else {
-            item.userList.unshift(rootStore.client.user);
+            item.userList.unshift(readUserId(rootStore.client));
           }
         }
       }
@@ -208,11 +202,11 @@ const AudioMessage = (props: AudioMessageProps) => {
     const conversationId = getCvsIdFromMessage(audioMessage);
     rootStore.messageStore.recallMessage(
       {
-        chatType: audioMessage.chatType,
+        conversationType: audioMessage.conversationType,
         conversationId: conversationId,
       },
       // @ts-ignore
-      audioMessage.mid || audioMessage.id,
+      audioMessage.msgServerId || audioMessage.msgLocalId,
       audioMessage.isChatThread,
       true,
     );
@@ -222,12 +216,13 @@ const AudioMessage = (props: AudioMessageProps) => {
   const handleSelectMessage = () => {
     const selectable =
       // @ts-ignore
-      rootStore.messageStore.selectedMessage[audioMessage.chatType][conversationId]?.selectable;
+      rootStore.messageStore.selectedMessage[audioMessage.conversationType][conversationId]
+        ?.selectable;
     if (selectable) return; // has shown checkbox
 
     rootStore.messageStore.setSelectedMessage(
       {
-        chatType: audioMessage.chatType,
+        conversationType: audioMessage.conversationType,
         conversationId: conversationId,
       },
       {
@@ -243,12 +238,13 @@ const AudioMessage = (props: AudioMessageProps) => {
 
   const select =
     // @ts-ignore
-    rootStore.messageStore.selectedMessage[audioMessage.chatType][conversationId]?.selectable;
+    rootStore.messageStore.selectedMessage[audioMessage.conversationType][conversationId]
+      ?.selectable;
 
   const handleMsgCheckChange = (checked: boolean) => {
     const checkedMessages =
       // @ts-ignore
-      rootStore.messageStore.selectedMessage[audioMessage.chatType][conversationId]
+      rootStore.messageStore.selectedMessage[audioMessage.conversationType][conversationId]
         ?.selectedMessage;
 
     let changedList = checkedMessages;
@@ -257,12 +253,14 @@ const AudioMessage = (props: AudioMessageProps) => {
     } else {
       changedList = checkedMessages.filter((item: { id: string }) => {
         // @ts-ignore
-        return !(item.id == audioMessage.id || item.mid == audioMessage.id);
+        return !(
+          item.msgLocalId == audioMessage.msgLocalId || item.msgServerId == audioMessage.msgServerId
+        );
       });
     }
     rootStore.messageStore.setSelectedMessage(
       {
-        chatType: audioMessage.chatType,
+        conversationType: audioMessage.conversationType,
         conversationId: conversationId,
       },
       {
@@ -275,7 +273,7 @@ const AudioMessage = (props: AudioMessageProps) => {
   // @ts-ignore
   const _thread =
     // @ts-ignore
-    audioMessage.chatType == 'groupChat' &&
+    audioMessage.conversationType == 'groupChat' &&
     thread &&
     // @ts-ignore
     !audioMessage.chatThread &&
@@ -293,7 +291,7 @@ const AudioMessage = (props: AudioMessageProps) => {
 
   // join the thread
   const handleClickThreadTitle = () => {
-    rootStore.threadStore.joinChatThread(audioMessage.chatThreadOverview?.id || '');
+    rootStore.threadStore.joinChatThread(audioMessage.chatThreadOverview?.chatThreadId || '');
     rootStore.threadStore.setCurrentThread({
       visible: true,
       creating: false,
@@ -302,7 +300,7 @@ const AudioMessage = (props: AudioMessageProps) => {
     });
     rootStore.threadStore.setThreadVisible(true);
 
-    rootStore.threadStore.getChatThreadDetail(audioMessage?.chatThreadOverview?.id || '');
+    rootStore.threadStore.getChatThreadDetail(audioMessage?.chatThreadOverview?.chatThreadId || '');
   };
   return (
     <>
@@ -311,7 +309,7 @@ const AudioMessage = (props: AudioMessageProps) => {
           <AudioPlayer play={isPlaying} reverse={bySelf} size={20}></AudioPlayer>
           <span className={`${prefixCls}-duration`}>{duration + '"' || 0}</span>
           <audio
-            src={sourceUrl}
+            src={sourceUrl || undefined}
             ref={audioRef}
             onEnded={handlePlayEnd}
             onError={handlePlayEnd}
@@ -320,7 +318,7 @@ const AudioMessage = (props: AudioMessageProps) => {
         </div>
       ) : (
         <BaseMessage
-          id={audioMessage.id}
+          id={audioMessage.msgLocalId}
           className={bubbleClass}
           direction={bySelf ? 'rtl' : 'ltr'}
           message={audioMessage}
@@ -353,7 +351,7 @@ const AudioMessage = (props: AudioMessageProps) => {
             <span className={`${prefixCls}-duration`}>{duration + '"' || 0}</span>
             <audio
               // src={typeof file.url == 'string' ? file.url : sourceUrl}
-              src={sourceUrl ?? file.url}
+              src={sourceUrl ?? url}
               ref={audioRef}
               onEnded={handlePlayEnd}
               onError={handlePlayEnd}

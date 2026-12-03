@@ -5,7 +5,7 @@ import './style/style.scss';
 import Avatar from '../../component/avatar';
 import rootStore from '../store/index';
 import { observer } from 'mobx-react-lite';
-import { ChatSDK } from '../SDK';
+import { ChatSDK, readUserId } from '../SDK';
 import { RootContext } from '../store/rootContext';
 import Icon from '../../component/icon';
 import { Tooltip } from '../../component/tooltip/Tooltip';
@@ -52,7 +52,11 @@ const ChatroomMessage = (props: ChatroomMessageProps) => {
       },
     });
 
-  const [textToShow, setTextToShow] = useState((message as ChatSDK.TextMsgBody).msg);
+  const originalText =
+    message.type === 'text' && message.body && 'content' in message.body
+      ? message.body.content
+      : '';
+  const [textToShow, setTextToShow] = useState(originalText);
 
   const chatroomData =
     rootStore.addressStore.chatroom.filter(item => item.id === message.to)[0] || {};
@@ -78,19 +82,19 @@ const ChatroomMessage = (props: ChatroomMessageProps) => {
       ],
     };
   }
-  if (owner === rootStore.client.user) {
+  if (owner === readUserId(rootStore.client)) {
     moreAction.actions?.unshift({
       content: 'PIN',
       onClick: () => {},
     });
-    message.from != rootStore.client.user &&
+    message.from != readUserId(rootStore.client) &&
       moreAction.actions?.unshift({
         content: 'MUTE',
         onClick: () => {},
       });
   }
 
-  if (message.from == rootStore.client.user) {
+  if (message.from == readUserId(rootStore.client)) {
     moreAction.actions?.unshift({
       content: 'RECALL',
       onClick: () => {},
@@ -98,31 +102,34 @@ const ChatroomMessage = (props: ChatroomMessageProps) => {
   }
 
   const translateMessage = () => {
-    const { msg } = message as ChatSDK.TextMsgBody;
-    if (msg !== textToShow) {
-      // already translated, display original message
-      return setTextToShow(msg);
+    if (originalText !== textToShow) {
+      return setTextToShow(originalText);
     }
-    // @ts-ignore
-    if (message?.translations?.[0]?.text) {
-      // already translated, just show
-      // @ts-ignore
-      return setTextToShow(message?.translations?.[0]?.text);
+    const language = targetLanguage || navigator.language;
+    const cached =
+      message.type === 'text' && message.body && 'translations' in message.body
+        ? message.body.translations?.[language]
+        : undefined;
+    if (cached) {
+      return setTextToShow(cached);
     }
     rootStore.messageStore
       .translateMessage(
         {
-          chatType: 'chatRoom',
-          conversationId: message.to,
+          conversationType: 'chatRoom',
+          conversationId: message.conversationId,
         },
-        // @ts-ignore
-        message.mid || message.id,
-        targetLanguage || navigator.language,
+        message.msgServerId || message.msgLocalId,
+        language,
       )
       ?.then(() => {
-        // @ts-ignore
-        const translatedMsg = message?.translations?.[0]?.text;
-        setTextToShow(translatedMsg);
+        const translatedMsg =
+          message.type === 'text' && message.body && 'translations' in message.body
+            ? message.body.translations?.[language]
+            : undefined;
+        if (translatedMsg) {
+          setTextToShow(translatedMsg);
+        }
         // setTransStatus('translated');
         eventHandler.dispatchSuccess('translateMessage');
       })
@@ -136,11 +143,11 @@ const ChatroomMessage = (props: ChatroomMessageProps) => {
   const recallMessage = () => {
     rootStore.messageStore.recallMessage(
       {
-        chatType: 'chatRoom',
+        conversationType: 'chatRoom',
         conversationId: message.to,
       },
       // @ts-ignore
-      message.mid || message.id,
+      message.msgServerId || message.msgLocalId,
       false,
       true,
     );
@@ -163,12 +170,12 @@ const ChatroomMessage = (props: ChatroomMessageProps) => {
   const handlePinMessage = () => {
     list.forEach(item => {
       // @ts-ignore
-      unpinMessage(item.message.mid || item.message.id);
+      unpinMessage(item.message.msgServerId || item.message.msgLocalId);
     });
     // @ts-ignore
-    pinMessage(message.mid || message.id).then(() => {
+    pinMessage(message.msgServerId || message.msgLocalId).then(() => {
       rootStore.pinnedMessagesStore.pushPinnedMessage('chatRoom', message.to, {
-        operatorId: rootStore.client.user,
+        operatorId: readUserId(rootStore.client),
         pinTime: Date.now(),
         message,
       });
@@ -176,13 +183,13 @@ const ChatroomMessage = (props: ChatroomMessageProps) => {
 
     // const promiseList = list.map(item => {
     //   // @ts-ignore
-    //   return unpinMessage(item.message.mid || item.message.id);
+    //   return unpinMessage(item.message.msgServerId || item.message.msgLocalId);
     // });
     // Promise.all(promiseList).then(() => {
     //   // @ts-ignore
-    //   pinMessage(message.mid || message.id).then(() => {
+    //   pinMessage(message.msgServerId || message.msgLocalId).then(() => {
     //     rootStore.pinnedMessagesStore.pushPinnedMessage('chatRoom', message.to, {
-    //       operatorId: rootStore.client.user,
+    //       operatorId: readUserId(rootStore.client),
     //       pinTime: Date.now(),
     //       message,
     //     });
@@ -210,7 +217,7 @@ const ChatroomMessage = (props: ChatroomMessageProps) => {
             );
           } else if (item.content === 'TRANSLATE') {
             return (
-              message?.type === 'txt' && (
+              message?.type === 'text' && (
                 <li key={index} onClick={translateMessage}>
                   <Icon type="TRANSLATION" width={16} height={16}></Icon>
                   {t('translate')}
@@ -225,7 +232,7 @@ const ChatroomMessage = (props: ChatroomMessageProps) => {
               </li>
             );
           } else if (item.content === 'REPORT') {
-            if (message.from == rootStore.client.user) {
+            if (message.from == readUserId(rootStore.client)) {
               return null;
             }
             return (
@@ -263,16 +270,21 @@ const ChatroomMessage = (props: ChatroomMessageProps) => {
   };
 
   const renderGift = () => {
-    if ((message as ChatSDK.CustomMsgBody).customEvent == 'CHATROOMUIKITUSERJOIN') {
+    const customBody =
+      message.type === 'custom' && message.body && 'event' in message.body
+        ? message.body
+        : undefined;
+    if (customBody?.event == 'CHATROOMUIKITUSERJOIN') {
       return <div className={`${prefixCls}-notice-box`}>{t('Joined')}</div>;
     }
 
-    if ((message as ChatSDK.CustomMsgBody).customEvent != 'CHATROOMUIKITGIFT') {
+    if (customBody?.event != 'CHATROOMUIKITGIFT') {
       return;
     }
-    let giftData = (message as ChatSDK.CustomMsgBody)?.customExts?.chatroom_uikit_gift || {};
-    if (typeof giftData === 'string') {
-      giftData = JSON.parse(giftData);
+    let giftData: { giftName?: string; giftIcon?: string; giftCount?: number } = {};
+    const rawGift = customBody.params?.chatroom_uikit_gift;
+    if (typeof rawGift === 'string') {
+      giftData = JSON.parse(rawGift);
     }
     return (
       <div className={`${prefixCls}-gift`}>
@@ -312,18 +324,16 @@ const ChatroomMessage = (props: ChatroomMessageProps) => {
     >
       <div className={`${prefixCls}-container`}>
         <div className={`${prefixCls}-header`}>
-          <div className={`${prefixCls}-header-label`}>
-            {getTime((message as ChatSDK.TextMsgBody).time)}
-          </div>
+          <div className={`${prefixCls}-header-label`}>{getTime(message.timestamp)}</div>
           <Avatar size={20} src={userInfo.avatarURL}>
             {userInfo.nickname || message.from}
           </Avatar>
           <div className={`${prefixCls}-header-nick`}>{userInfo.nickname || message.from}</div>
         </div>
         {message.type == 'custom' && renderGift()}
-        {message.type == 'txt' && renderText(textToShow)}
+        {message.type == 'text' && renderText(textToShow)}
       </div>
-      {hoverStatus && message.type == 'txt' && (
+      {hoverStatus && message.type == 'text' && (
         <Tooltip
           title={menuNode}
           trigger="click"

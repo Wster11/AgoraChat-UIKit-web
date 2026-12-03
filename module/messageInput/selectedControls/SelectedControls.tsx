@@ -4,7 +4,8 @@ import Icon from '../../../component/icon';
 import { ConfigContext } from '../../../component/config/index';
 import './style/style.scss';
 import { RootContext } from '../../store/rootContext';
-import { chatSDK, ChatSDK } from '../../SDK';
+import type { Message } from 'agora-chat';
+import { ChatSDK } from '../../SDK';
 import { useTranslation } from 'react-i18next';
 import Modal from '../../../component/modal';
 import { CurrentConversation } from '../../store/ConversationStore';
@@ -44,9 +45,9 @@ const SelectedControls = (props: SelectedControlsProps) => {
   );
   const currentCVS = conversation ? conversation : rootStore.messageStore.currentCVS;
   const selectedMessages =
-    rootStore.messageStore.selectedMessage[currentCVS.chatType as 'singleChat' | 'groupChat'][
-      currentCVS.conversationId
-    ]?.selectedMessage || [];
+    rootStore.messageStore.selectedMessage[
+      currentCVS.conversationType as 'singleChat' | 'groupChat'
+    ][currentCVS.conversationId]?.selectedMessage || [];
 
   const handleKeyDown = (event: { keyCode: number }) => {
     if (event.keyCode === 27) {
@@ -70,36 +71,35 @@ const SelectedControls = (props: SelectedControlsProps) => {
 
   const sendSelectedMsg = () => {
     let selectedMessages =
-      rootStore.messageStore.selectedMessage[currentCVS.chatType as 'singleChat' | 'groupChat'][
-        currentCVS.conversationId
-      ].selectedMessage;
+      rootStore.messageStore.selectedMessage[
+        currentCVS.conversationType as 'singleChat' | 'groupChat'
+      ][currentCVS.conversationId].selectedMessage;
     if (selectedMessages.length == 0) {
       return;
     }
-    //@ts-ignore
-    selectedMessages = selectedMessages.sort((a: { time: number }, b: { time: number }) => {
-      // @ts-ignore
-      return a.time - b.time;
-    });
+    selectedMessages = selectedMessages.sort(
+      (a: { timestamp?: number }, b: { timestamp?: number }) => {
+        return (a.timestamp || 0) - (b.timestamp || 0);
+      },
+    );
     const summaryMsgs = selectedMessages.slice(0, 3);
     let summary = '';
-    //@ts-ignore
-    summaryMsgs.forEach((msg: { type: any; from: string | number; msg: string }) => {
+    summaryMsgs.forEach((msg: { type: string; from: string; body?: { content?: string } }) => {
       switch (msg.type) {
-        case 'txt':
+        case 'text':
           summary =
             summary +
             (addressStore.appUsersInfo[msg.from]?.nickname || msg.from) +
             ': ' +
-            msg.msg +
+            (msg.body?.content || '') +
             '\n';
           break;
-        case 'img':
+        case 'image':
           summary = `${summary}${addressStore.appUsersInfo[msg.from]?.nickname || msg.from}: /${t(
             'image',
           )}/\n`;
           break;
-        case 'audio':
+        case 'voice':
           summary = `${summary}${addressStore.appUsersInfo[msg.from]?.nickname || msg.from}: /${t(
             'audio',
           )}/\n`;
@@ -131,24 +131,15 @@ const SelectedControls = (props: SelectedControlsProps) => {
       }
     });
     //发送合并消息
-    const option = {
-      chatType: currentCVS.chatType,
-      type: 'combine',
-      to: currentCVS.conversationId,
+    const msg = rootStore.client.chatManager.createCombineMessage({
+      conversationId: currentCVS.conversationId,
+      conversationType: currentCVS.conversationType,
       deliverOnlineOnly: false,
       compatibleText: 'the combine message',
-      title: t('chatHistory'),
-      summary: summary,
-      messageList: selectedMessages,
-
-      onFileUploadComplete: (data: any) => {
-        (rootStore.messageStore.message.byId.get(msg.id) as ChatSDK.FileMsgBody).url = data.url;
-        (rootStore.messageStore.message.byId.get(msg.id) as ChatSDK.FileMsgBody).secret =
-          data.secret;
-      },
-    };
-    // @ts-ignore
-    const msg = chatSDK.message.create(option);
+      title: t('chatHistory') as string,
+      summary,
+      messageList: selectedMessages as unknown as Message[],
+    });
     onSendMessage?.(msg as ChatSDK.CombineMsgBody);
     return;
   };
@@ -163,13 +154,13 @@ const SelectedControls = (props: SelectedControlsProps) => {
     }
     // TODO: limit msgIds length
     // @ts-ignore
-    const msgIds = selectedMessages.map(msg => msg.mid || msg.id);
+    const msgIds = selectedMessages.map(msg => msg.msgServerId || msg.msgLocalId);
 
     rootStore.messageStore.deleteMessage(currentCVS, msgIds);
     setModalOpen(false);
     rootStore.messageStore.setSelectedMessage(
       {
-        chatType: currentCVS.chatType,
+        conversationType: currentCVS.conversationType,
         conversationId: currentCVS.conversationId,
       },
       {

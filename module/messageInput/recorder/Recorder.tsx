@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, useContext } from 'react';
 import classNames from 'classnames';
-import { chatSDK, ChatSDK } from '../../SDK';
+import { ChatSDK } from '../../SDK';
 import './style/style.scss';
 import Icon from '../../../component/icon';
 import { ConfigContext } from '../../../component/config/index';
@@ -147,7 +147,7 @@ const Recorder: React.FC<RecorderProps> = (props: RecorderProps) => {
       // 获取语音二进制文件
       const blob = (recorder as any).getBlob();
       const uri = {
-        url: chatSDK.utils.parseDownloadResponse.call(client, blob),
+        url: URL.createObjectURL(blob),
         filename: 'audio-message.wav',
         filetype: 'audio',
         data: blob,
@@ -156,22 +156,22 @@ const Recorder: React.FC<RecorderProps> = (props: RecorderProps) => {
       };
       MediaStream.getTracks()[0].stop();
 
-      const message = chatSDK.message.create({
-        type: 'audio',
-        to: currentCVS.conversationId,
-        chatType: currentCVS.chatType,
-        file: uri,
-        filename: '',
-        length: duration < 1 ? 1 : duration,
+      const message = rootStore.client.chatManager.createVoiceMessage({
+        conversationId: currentCVS.conversationId,
+        conversationType: currentCVS.conversationType,
+        data: blob,
+        filename: 'audio-message.wav',
+        filetype: 'audio',
+        duration: duration < 1 ? 1 : duration,
         isChatThread,
       });
 
       if (onBeforeSendMessage) {
         onBeforeSendMessage(message).then(cvs => {
           if (cvs) {
+            message.conversationId = cvs.conversationId;
+            message.conversationType = cvs.conversationType;
             message.to = cvs.conversationId;
-            // @ts-ignore
-            message.chatType = cvs.chatType;
           }
 
           _sendMessage(message);

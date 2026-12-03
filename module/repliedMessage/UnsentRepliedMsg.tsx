@@ -6,7 +6,7 @@ import './style/style.scss';
 import { useTranslation } from 'react-i18next';
 import { renderTxt } from '../textMessage/TextMessage';
 import { RootContext } from '../store/rootContext';
-import { ChatSDK } from 'module/SDK';
+import { ChatSDK, readUserId } from 'module/SDK';
 export interface UnsentRepliedMsgProps {
   prefixCls?: string;
   className?: string;
@@ -34,10 +34,10 @@ const UnsentRepliedMsg = (props: UnsentRepliedMsgProps) => {
   const renderMsgContent = (msg: any) => {
     let content: ReactNode;
     switch (msg.type) {
-      case 'txt':
+      case 'text':
         content = (
           <div className={`${prefixCls}-summary-desc`}>
-            {renderTxt(msg.msg, '' as unknown as false)}
+            {renderTxt(msg.body?.content, '' as unknown as false)}
           </div>
         );
         break;
@@ -46,26 +46,29 @@ const UnsentRepliedMsg = (props: UnsentRepliedMsgProps) => {
           <div className={`${prefixCls}-summary-desc`}>
             <Icon type="DOC" color="#75828A" width={16} height={16}></Icon>
             <span>{t('file')}:</span>
-            {msg.filename}
+            {msg.body?.filename}
           </div>
         );
         break;
-      case 'audio':
+      case 'voice':
         content = (
           <div className={`${prefixCls}-summary-desc`}>
             <Icon type="WAVE3" color="#75828A" width={16} height={16}></Icon>
             <span>{t('audio')}:</span>
-            {msg.length}&quot;
+            {msg.body?.duration}&quot;
           </div>
         );
         break;
-      case 'img':
+      case 'image':
         content = (
           <div className={`${prefixCls}-summary-desc`}>
             <span>{t('image')}</span>
             <div className={`${prefixCls}-summary-desc-img`}>
               {/* <Icon type="IMG" color="#75828A" width={24} height={24}></Icon> */}
-              <img src={msg.thumb || msg.url} crossOrigin="anonymous"></img>
+              <img
+                src={msg.body?.thumbnailUrl || msg.body?.localUrl || msg.body?.originalImageUrl}
+                crossOrigin="anonymous"
+              ></img>
             </div>
           </div>
         );
@@ -79,12 +82,12 @@ const UnsentRepliedMsg = (props: UnsentRepliedMsgProps) => {
         );
         break;
       case 'custom':
-        if (msg.customEvent === 'userCard') {
+        if (msg.body?.event === 'userCard') {
           content = (
             <div className={`${prefixCls}-summary-desc`}>
               <Icon type="PERSON_SINGLE_FILL" color="#75828A" width={16} height={16}></Icon>
               <span>{t('Contact')}:</span>
-              {msg.customExts?.nickname}
+              {msg.body?.params?.nickname}
             </div>
           );
         }
@@ -112,7 +115,7 @@ const UnsentRepliedMsg = (props: UnsentRepliedMsgProps) => {
     rootStore.messageStore.setRepliedMessage(null);
   };
 
-  const myUserId = rootStore.client.user;
+  const myUserId = readUserId(rootStore.client);
   const from = repliedMessage?.from === myUserId ? t('yourself') : repliedMessage?.from;
 
   let msgQuote = (repliedMessage as ChatSDK.TextMsgBody)?.ext?.msgQuote;

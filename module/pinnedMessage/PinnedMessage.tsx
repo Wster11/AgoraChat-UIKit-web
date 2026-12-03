@@ -43,12 +43,12 @@ const RenderMessage = (props: {
   const { message, bubbleClass } = props;
   const msg = {
     ...message,
-    id: `pin-${message.id}`,
+    id: `pin-${message.msgLocalId || message.msgServerId}`,
   };
   msg.bySelf = false;
   let content = null;
   switch (msg?.type) {
-    case 'txt':
+    case 'text':
       content = (
         <TextMessage
           showAvatar={false}
@@ -61,7 +61,7 @@ const RenderMessage = (props: {
           customAction={{ visible: false }}
           reaction={false}
           messageStatus={false}
-          key={msg.id}
+          key={msg.msgLocalId || msg.msgServerId}
           bubbleType="none"
           textMessage={msg as TextMessageType}
           direction="ltr"
@@ -70,7 +70,7 @@ const RenderMessage = (props: {
         />
       );
       break;
-    case 'img':
+    case 'image':
       content = (
         <ImageMessage
           showAvatar={false}
@@ -81,7 +81,7 @@ const RenderMessage = (props: {
           imageMessage={msg as ImageMessageType}
           direction="ltr"
           bubbleStyle={{ padding: 0 }}
-          key={msg.id}
+          key={msg.msgLocalId || msg.msgServerId}
           reaction={false}
           customAction={{ visible: false }}
           thread={false}
@@ -96,7 +96,7 @@ const RenderMessage = (props: {
           bubbleClass={bubbleClass}
           select={false}
           status="default"
-          key={msg.id}
+          key={msg.msgLocalId || msg.msgServerId}
           fileMessage={msg as FileMessageType}
           direction="ltr"
           type="secondly"
@@ -106,7 +106,7 @@ const RenderMessage = (props: {
         />
       );
       break;
-    case 'audio':
+    case 'voice':
       content = (
         <AudioMessage
           showAvatar={false}
@@ -114,7 +114,7 @@ const RenderMessage = (props: {
           bubbleClass={bubbleClass}
           select={false}
           status="default"
-          key={msg.id}
+          key={msg.msgLocalId || msg.msgServerId}
           audioMessage={msg as AudioMessageType}
           type="secondly"
           reaction={false}
@@ -131,7 +131,7 @@ const RenderMessage = (props: {
           showMessageInfo={false}
           bubbleClass={bubbleClass}
           select={false}
-          key={msg.id}
+          key={msg.msgLocalId || msg.msgServerId}
           status="default"
           videoMessage={msg as VideoMessageType & ChatSDK.VideoMsgBody}
           direction="ltr"
@@ -143,7 +143,7 @@ const RenderMessage = (props: {
       );
       break;
     case 'custom':
-      if (msg.customEvent == 'userCard') {
+      if (msg.body && 'event' in msg.body && msg.body.event == 'userCard') {
         content = (
           <UserCardMessage
             showAvatar={false}
@@ -151,7 +151,7 @@ const RenderMessage = (props: {
             bubbleClass={bubbleClass}
             select={false}
             status="default"
-            key={msg.id}
+            key={msg.msgLocalId || msg.msgServerId}
             customMessage={msg as CustomMessageType}
             direction="ltr"
             type="secondly"
@@ -168,7 +168,7 @@ const RenderMessage = (props: {
             showMessageInfo={false}
             select={false}
             status="default"
-            key={msg.id}
+            key={msg.msgLocalId || msg.msgServerId}
             bubbleType="none"
             textMessage={msg as unknown as TextMessageType}
             direction="ltr"
@@ -187,7 +187,7 @@ const RenderMessage = (props: {
           status="default"
           bubbleClass={bubbleClass}
           select={false}
-          key={msg.id}
+          key={msg.msgLocalId || msg.msgServerId}
           combinedMessage={msg as CombinedMessageProps['combinedMessage']}
           direction="ltr"
           type="secondly"
@@ -220,7 +220,7 @@ const PinnedMessage = (props: PinnedMessageProps) => {
   const [unPinMessageId, setUnpinMessageId] = useState<string>('');
   const { list, cursor, getPinnedMessages, hide, unpinMessage } = usePinnedMessage({
     conversation: {
-      conversationType: currentCvs.chatType,
+      conversationType: currentCvs.conversationType,
       conversationId: currentCvs.conversationId,
     },
     pageSize: 50,
@@ -277,7 +277,10 @@ const PinnedMessage = (props: PinnedMessageProps) => {
         {list.length > 0 ? (
           list.map(item => {
             return (
-              <div className={`${prefixCls}-item-wrap`} key={item.message.id}>
+              <div
+                className={`${prefixCls}-item-wrap`}
+                key={item.message.msgLocalId || item.message.msgServerId}
+              >
                 <div className={`${prefixCls}-info-wrap`}>
                   <div className={`${prefixCls}-info`}>{`${getMsgSenderNickname({
                     ...item.message,
@@ -299,7 +302,7 @@ const PinnedMessage = (props: PinnedMessageProps) => {
                         className={`${prefixCls}-opt-icon`}
                         style={{ marginRight: '4px' }}
                         onClick={() => {
-                          scrollToMsg(item.message.id);
+                          scrollToMsg(item.message.msgServerId || item.message.msgLocalId);
                         }}
                       ></Icon>
                     </span>
@@ -307,7 +310,7 @@ const PinnedMessage = (props: PinnedMessageProps) => {
                       <Icon
                         type="UNPIN"
                         onClick={() => {
-                          setUnpinMessageId(item.message.id);
+                          setUnpinMessageId(item.message.msgServerId || item.message.msgLocalId);
                           setVisible(true);
                         }}
                         className={`${prefixCls}-opt-icon`}

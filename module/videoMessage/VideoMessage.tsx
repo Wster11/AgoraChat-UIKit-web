@@ -9,7 +9,7 @@ import Mask from '../../component/modal/Mast';
 import Modal from '../../component/modal';
 import rootStore from '../store/index';
 // @ts-ignore
-import { ChatSDK } from '../SDK';
+import { ChatSDK, readUserId } from '../SDK';
 import { getCvsIdFromMessage } from '../utils';
 import { observer } from 'mobx-react-lite';
 import { RootContext } from '../store/rootContext';
@@ -46,7 +46,7 @@ const VideoMessage = (props: VideoMessageProps) => {
   const { pinMessage } = usePinnedMessage({
     conversation: {
       conversationId: getCvsIdFromMessage(videoMessage),
-      conversationType: videoMessage.chatType,
+      conversationType: videoMessage.conversationType,
     },
   });
   const { getPrefixCls } = React.useContext(ConfigContext);
@@ -66,7 +66,7 @@ const VideoMessage = (props: VideoMessageProps) => {
   );
 
   if (typeof bySelf == 'undefined') {
-    bySelf = from == rootStore.client.context.userId;
+    bySelf = from == readUserId(rootStore.client);
   }
 
   const handleReplyMsg = () => {
@@ -78,17 +78,17 @@ const VideoMessage = (props: VideoMessageProps) => {
 
     rootStore.messageStore.deleteMessage(
       {
-        chatType: videoMessage.chatType,
+        conversationType: videoMessage.conversationType,
         conversationId: conversationId,
       },
       // @ts-ignore
-      videoMessage.mid || videoMessage.id,
+      videoMessage.msgServerId || videoMessage.msgLocalId,
     );
   };
 
   const handlePinMessage = () => {
     //@ts-ignore
-    pinMessage(videoMessage.mid || videoMessage.id);
+    pinMessage(videoMessage.msgServerId || videoMessage.msgLocalId);
   };
 
   const handleClickEmoji = (emojiString: string) => {
@@ -96,11 +96,11 @@ const VideoMessage = (props: VideoMessageProps) => {
 
     rootStore.messageStore.addReaction(
       {
-        chatType: videoMessage.chatType,
+        conversationType: videoMessage.conversationType,
         conversationId: conversationId,
       },
       // @ts-ignore
-      videoMessage.mid || videoMessage.id,
+      videoMessage.msgServerId || videoMessage.msgLocalId,
       emojiString,
     );
   };
@@ -109,11 +109,11 @@ const VideoMessage = (props: VideoMessageProps) => {
     const conversationId = getCvsIdFromMessage(videoMessage);
     rootStore.messageStore.deleteReaction(
       {
-        chatType: videoMessage.chatType,
+        conversationType: videoMessage.conversationType,
         conversationId: conversationId,
       },
       // @ts-ignore
-      videoMessage.mid || videoMessage.id,
+      videoMessage.msgServerId || videoMessage.msgLocalId,
       emojiString,
     );
   };
@@ -125,22 +125,22 @@ const VideoMessage = (props: VideoMessageProps) => {
         if (item.count > 3 && item.userList.length <= 3) {
           rootStore.messageStore.getReactionUserList(
             {
-              chatType: videoMessage.chatType,
+              conversationType: videoMessage.conversationType,
               conversationId: conversationId,
             },
             // @ts-ignore
-            videoMessage.mid || videoMessage.id,
+            videoMessage.msgServerId || videoMessage.msgLocalId,
             emojiString,
           );
         }
 
         if (item.isAddedBySelf) {
-          const index = item.userList.indexOf(rootStore.client.user);
+          const index = item.userList.indexOf(readUserId(rootStore.client));
           if (index > -1) {
             const findItem = item.userList.splice(index, 1)[0];
             item.userList.unshift(findItem);
           } else {
-            item.userList.unshift(rootStore.client.user);
+            item.userList.unshift(readUserId(rootStore.client));
           }
         }
       }
@@ -151,11 +151,11 @@ const VideoMessage = (props: VideoMessageProps) => {
     const conversationId = getCvsIdFromMessage(videoMessage);
     rootStore.messageStore.recallMessage(
       {
-        chatType: videoMessage.chatType,
+        conversationType: videoMessage.conversationType,
         conversationId: conversationId,
       },
       // @ts-ignore
-      videoMessage.mid || videoMessage.id,
+      videoMessage.msgServerId || videoMessage.msgLocalId,
       videoMessage.isChatThread,
       true,
     );
@@ -163,14 +163,14 @@ const VideoMessage = (props: VideoMessageProps) => {
   const conversationId = getCvsIdFromMessage(videoMessage);
   const handleSelectMessage = () => {
     const selectable =
-      rootStore.messageStore.selectedMessage[videoMessage.chatType as 'singleChat' | 'groupChat'][
-        conversationId
-      ]?.selectable;
+      rootStore.messageStore.selectedMessage[
+        videoMessage.conversationType as 'singleChat' | 'groupChat'
+      ][conversationId]?.selectable;
     if (selectable) return; // has shown checkbox
 
     rootStore.messageStore.setSelectedMessage(
       {
-        chatType: videoMessage.chatType,
+        conversationType: videoMessage.conversationType,
         conversationId: conversationId,
       },
       {
@@ -185,15 +185,15 @@ const VideoMessage = (props: VideoMessageProps) => {
   };
 
   const select =
-    rootStore.messageStore.selectedMessage[videoMessage.chatType as 'singleChat' | 'groupChat'][
-      conversationId
-    ]?.selectable;
+    rootStore.messageStore.selectedMessage[
+      videoMessage.conversationType as 'singleChat' | 'groupChat'
+    ][conversationId]?.selectable;
 
   const handleMsgCheckChange = (checked: boolean) => {
     const checkedMessages =
-      rootStore.messageStore.selectedMessage[videoMessage.chatType as 'singleChat' | 'groupChat'][
-        conversationId
-      ]?.selectedMessage;
+      rootStore.messageStore.selectedMessage[
+        videoMessage.conversationType as 'singleChat' | 'groupChat'
+      ][conversationId]?.selectedMessage;
 
     let changedList = checkedMessages;
     if (checked) {
@@ -201,12 +201,14 @@ const VideoMessage = (props: VideoMessageProps) => {
     } else {
       changedList = checkedMessages.filter(item => {
         // @ts-ignore
-        return !(item.id == videoMessage.id || item.mid == videoMessage.id);
+        return !(
+          item.msgLocalId == videoMessage.msgLocalId || item.msgServerId == videoMessage.msgServerId
+        );
       });
     }
     rootStore.messageStore.setSelectedMessage(
       {
-        chatType: videoMessage.chatType,
+        conversationType: videoMessage.conversationType,
         conversationId: conversationId,
       },
       {
@@ -219,7 +221,7 @@ const VideoMessage = (props: VideoMessageProps) => {
   // @ts-ignore
   const _thread =
     // @ts-ignore
-    videoMessage.chatType == 'groupChat' &&
+    videoMessage.conversationType == 'groupChat' &&
     thread &&
     // @ts-ignore
     !videoMessage.chatThread &&
@@ -237,7 +239,7 @@ const VideoMessage = (props: VideoMessageProps) => {
 
   // join the thread
   const handleClickThreadTitle = () => {
-    rootStore.threadStore.joinChatThread(videoMessage.chatThreadOverview?.id || '');
+    rootStore.threadStore.joinChatThread(videoMessage.chatThreadOverview?.chatThreadId || '');
     rootStore.threadStore.setCurrentThread({
       visible: true,
       creating: false,
@@ -246,20 +248,23 @@ const VideoMessage = (props: VideoMessageProps) => {
     });
     rootStore.threadStore.setThreadVisible(true);
 
-    rootStore.threadStore.getChatThreadDetail(videoMessage?.chatThreadOverview?.id || '');
+    rootStore.threadStore.getChatThreadDetail(videoMessage?.chatThreadOverview?.chatThreadId || '');
   };
 
   const handlePlayVideo = () => {
     // 消息是发给自己的单聊消息，回复read ack， 引用、转发的消息、已经是read状态的消息，不发read ack
     if (
-      videoMessage.chatType == 'singleChat' &&
-      videoMessage.from != rootStore.client.context.userId &&
+      videoMessage.conversationType == 'singleChat' &&
+      videoMessage.from != readUserId(rootStore.client) &&
       // @ts-ignore
       videoMessage.status != 'read' &&
       !videoMessage.isChatThread &&
-      videoMessage.to == rootStore.client.context.userId
+      videoMessage.to == readUserId(rootStore.client)
     ) {
-      rootStore.messageStore.sendReadAck(videoMessage.id, videoMessage.from || '');
+      rootStore.messageStore.sendReadAck(
+        videoMessage.msgServerId || videoMessage.msgLocalId,
+        videoMessage.from || '',
+      );
     }
   };
   const handleClickVideo = (e: React.MouseEvent<HTMLVideoElement>) => {
@@ -270,7 +275,7 @@ const VideoMessage = (props: VideoMessageProps) => {
   };
   return (
     <BaseMessage
-      id={videoMessage.id}
+      id={videoMessage.msgLocalId}
       className={bubbleClass}
       message={videoMessage}
       bubbleType={type}
@@ -281,7 +286,7 @@ const VideoMessage = (props: VideoMessageProps) => {
         padding: 0,
         background: videoMessage.chatThreadOverview ? undefined : 'transparent',
       }}
-      time={videoMessage.time}
+      time={videoMessage.timestamp}
       nickName={nickName}
       onReplyMessage={handleReplyMsg}
       onDeleteMessage={handleDeleteMsg}
@@ -313,9 +318,9 @@ const VideoMessage = (props: VideoMessageProps) => {
           crossOrigin="anonymous"
           preload="metadata"
           onPlay={handlePlayVideo}
-          poster={videoMessage.thumb}
-          src={`${videoMessage.url}${
-            videoMessage?.url?.includes('?')
+          poster={videoMessage.body?.thumbnailUrl}
+          src={`${videoMessage.body?.url || ''}${
+            videoMessage.body?.url?.includes('?')
               ? '&origin-file=true'
               : '?em-redirect=true&origin-file=true'
           }`}

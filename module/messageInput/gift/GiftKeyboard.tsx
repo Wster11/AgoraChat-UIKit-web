@@ -4,7 +4,7 @@ import Button, { ButtonProps } from '../../../component/button';
 import Icon from '../../../component/icon';
 import './style/style.scss';
 import { useTranslation } from 'react-i18next';
-import { chatSDK, ChatSDK } from '../../SDK';
+import { ChatSDK } from '../../SDK';
 import { Gift } from './Gift';
 import { RootContext } from '../../store/rootContext';
 import { CurrentConversation } from '../../store/ConversationStore';
@@ -24,7 +24,7 @@ export interface GiftKeyboardProps {
   onSendMessage?: (message: ChatSDK.CustomMsgBody) => void;
   onBeforeSendMessage?: (
     message: ChatSDK.MessageBody,
-  ) => Promise<{ chatType: 'chatRoom'; conversationId: string } | void>;
+  ) => Promise<{ conversationType: 'chatRoom'; conversationId: string } | void>;
   giftConfig?: typeof giftConfig;
   closeAfterClick?: boolean; // 点击发送之后是否关闭
 }
@@ -84,17 +84,14 @@ const GiftKeyboard = (props: GiftKeyboardProps) => {
     if (!currentConversation) {
       throw new Error('currentConversation is null');
     }
-    const options = {
-      type: 'custom',
-      to: currentConversation.conversationId,
-      chatType: currentConversation.chatType,
-      customEvent: 'CHATROOMUIKITGIFT',
-      customExts: {
+    const customMsg = rootStore.client.chatManager.createCustomMessage({
+      conversationId: currentConversation.conversationId,
+      conversationType: currentConversation.conversationType,
+      event: 'CHATROOMUIKITGIFT',
+      params: {
         chatroom_uikit_gift: JSON.stringify(giftData),
       },
-      ext: {},
-    } as ChatSDK.CreateCustomMsgParameters;
-    const customMsg = chatSDK.message.create(options);
+    });
     messageStore.sendMessage(customMsg).then(() => {
       onSendMessage && onSendMessage(customMsg as ChatSDK.CustomMsgBody);
     });

@@ -290,9 +290,9 @@ const MessageInput = (props: MessageInputProps) => {
 
   useEffect(() => {
     if (
-      rootStore.messageStore.selectedMessage[currentCvs.chatType as 'singleChat' | 'groupChat']?.[
-        currentCvs.conversationId
-      ]?.selectable
+      rootStore.messageStore.selectedMessage[
+        currentCvs.conversationType as 'singleChat' | 'groupChat'
+      ]?.[currentCvs.conversationId]?.selectable
     ) {
       setIsShowSelect(true);
       setTextareaShow(false);
@@ -308,9 +308,9 @@ const MessageInput = (props: MessageInputProps) => {
       }
     }
   }, [
-    rootStore.messageStore.selectedMessage[currentCvs.chatType as 'singleChat' | 'groupChat']?.[
-      currentCvs.conversationId
-    ]?.selectable,
+    rootStore.messageStore.selectedMessage[
+      currentCvs.conversationType as 'singleChat' | 'groupChat'
+    ]?.[currentCvs.conversationId]?.selectable,
   ]);
   const { getPrefixCls } = React.useContext(ConfigContext);
   const prefixCls = getPrefixCls('message-editor', prefix);

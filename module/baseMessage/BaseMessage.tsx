@@ -9,7 +9,8 @@ import Avatar from '../../component/avatar';
 import { Tooltip } from '../../component/tooltip/Tooltip';
 import Icon from '../../component/icon';
 import { RepliedMsg } from '../repliedMessage';
-import { ChatSDK } from '../SDK';
+import { ChatSDK, readUserId } from '../SDK';
+import type { Message } from 'agora-chat';
 import { useTranslation } from 'react-i18next';
 import { EmojiKeyBoard } from '../reaction';
 import { ReactionMessage, ReactionData, ReactionMessageProps } from '../reaction';
@@ -31,10 +32,7 @@ interface CustomAction {
   }[];
 }
 
-export type BaseMessageType = Exclude<
-  ChatSDK.MessageBody,
-  ChatSDK.DeliveryMsgBody | ChatSDK.ReadMsgBody | ChatSDK.ChannelMsgBody
->;
+export type BaseMessageType = Message;
 
 export interface renderUserProfileProps {
   userId: string;
@@ -92,24 +90,25 @@ export interface BaseMessageProps {
 }
 
 const msgSenderIsCurrentUser = (message: BaseMessageType) => {
-  return message?.from === getStore().client.user || message?.from === '';
+  return message?.from === readUserId(getStore().client) || message?.from === '';
 };
 
 const isGroupAdmin = (message: BaseMessageType) => {
-  if (message.chatType === 'groupChat') {
+  if (message.conversationType === 'groupChat') {
     const group = getGroupItemFromGroupsById(message.to);
     if (group) {
-      return group.admins?.includes(getStore().client.user);
+      return group.admins?.includes(readUserId(getStore().client));
     }
   }
 };
 
 const isGroupOwner = (message: BaseMessageType) => {
-  if (message.chatType === 'groupChat') {
+  if (message.conversationType === 'groupChat') {
     const group = getGroupItemFromGroupsById(message.to);
     if (group) {
       return (
-        group.members?.find(member => member.role === 'owner')?.userId === getStore().client.user
+        group.members?.find(member => member.role === 'owner')?.userId ===
+        readUserId(getStore().client)
       );
     }
   }
@@ -117,7 +116,7 @@ const isGroupOwner = (message: BaseMessageType) => {
 
 // if can modify the message
 const canModifyMessage = (message: BaseMessageType) => {
-  const { chatType } = message;
+  const { conversationType: chatType } = message;
   if (chatType === 'singleChat') {
     return msgSenderIsCurrentUser(message);
   } else if (chatType === 'groupChat') {
@@ -206,7 +205,7 @@ let BaseMessage = (props: BaseMessageProps) => {
   if (bubbleShape == 'square' && typeof arrow == 'undefined') {
     bubbleArrow = true;
   }
-  if (message?.type == 'video' || message?.type == 'img') {
+  if (message?.type == 'video' || message?.type == 'image') {
     bubbleArrow = false;
   }
   const showRepliedMsg =
@@ -243,16 +242,16 @@ let BaseMessage = (props: BaseMessageProps) => {
     const { from, type, time } = lastMessage || ({} as any);
     let msgContent = '';
     switch (type) {
-      case 'txt':
-        msgContent = (lastMessage as any).msg;
+      case 'text':
+        msgContent = (lastMessage as { body?: { content?: string } }).body?.content || '';
         break;
-      case 'img':
+      case 'image':
         msgContent = '[图片]';
         break;
       case 'file':
         msgContent = '[文件]';
         break;
-      case 'audio':
+      case 'voice':
         msgContent = '[语音]';
         break;
       case 'video':
@@ -487,7 +486,7 @@ let BaseMessage = (props: BaseMessageProps) => {
             );
           } else if (item.content === 'TRANSLATE' && item.visible !== false) {
             return (
-              message?.type === 'txt' && (
+              message?.type === 'text' && (
                 <li
                   key={index}
                   onClick={translateMessage}
@@ -501,7 +500,7 @@ let BaseMessage = (props: BaseMessageProps) => {
           } else if (item.content === 'Modify' && item.visible !== false) {
             return (
               isCurrentUser &&
-              message?.type === 'txt' && (
+              message?.type === 'text' && (
                 <li
                   key={index}
                   onClick={modifyMessage}
@@ -602,7 +601,7 @@ let BaseMessage = (props: BaseMessageProps) => {
 
   // 音视频邀请消息去掉更多操作
   let isRtcInviteMessage = false;
-  if (message?.type === 'txt' && message?.ext?.msgType === 'rtcCallWithAgora') {
+  if (message?.type === 'text' && message?.ext?.msgType === 'rtcCallWithAgora') {
     isRtcInviteMessage = true;
   }
 
@@ -697,7 +696,7 @@ let BaseMessage = (props: BaseMessageProps) => {
                   ></RepliedMsg>
                 ) : (
                   <div className={`${prefixCls}-info`}>
-                    {((message?.chatType !== 'singleChat' && !isCurrentUser) ||
+                    {((message?.conversationType !== 'singleChat' && !isCurrentUser) ||
                       showNicknamesForAllMessages) && (
                       <span className={`${prefixCls}-nickname`}>{msgSenderNickname}</span>
                     )}

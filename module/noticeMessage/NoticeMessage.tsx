@@ -1,3 +1,4 @@
+import { readUserId } from '../SDK';
 import React from 'react';
 import classNames from 'classnames';
 import { ConfigContext } from '../../component/config/index';
@@ -48,7 +49,7 @@ const NoticeMessage = (props: NoticeMessageProps) => {
   const { noticeMessage, style = {} } = props;
   let { message, time } = noticeMessage;
   const classString = classNames(prefixCls, className);
-  const myUserId = rootStore.client.user;
+  const myUserId = readUserId(rootStore.client);
   switch (noticeMessage.noticeType) {
     case 'recall':
       if (myUserId == noticeMessage.ext?.from) {
@@ -61,14 +62,14 @@ const NoticeMessage = (props: NoticeMessageProps) => {
     case 'pin':
       message = `${getMsgSenderNickname({
         from: noticeMessage.ext?.operatorId,
-        chatType: noticeMessage.ext?.conversationType,
+        conversationType: noticeMessage.ext?.conversationType,
         to: noticeMessage.ext?.conversationId,
       } as BaseMessageType)} ${t('pinned a message')}`;
       break;
     case 'unpin':
       message = `${getMsgSenderNickname({
         from: noticeMessage.ext?.operatorId,
-        chatType: noticeMessage.ext?.conversationType,
+        conversationType: noticeMessage.ext?.conversationType,
         to: noticeMessage.ext?.conversationId,
       } as BaseMessageType)} ${t('removed a pin message')}`;
       break;

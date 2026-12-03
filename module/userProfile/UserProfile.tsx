@@ -1,3 +1,4 @@
+import { readUserId } from '../SDK';
 import React, { useEffect, useState } from 'react';
 import classNames from 'classnames';
 import './style/style.scss';
@@ -44,23 +45,29 @@ const UserProfile = (props: UserProfileProps) => {
   // start message
   const handleClickMessage = () => {
     conversationStore.addConversation({
-      chatType: 'singleChat',
+      conversationType: 'singleChat',
       conversationId: userId,
-      name: nickname,
+      conversationName: nickname,
       lastMessage: {
-        time: Date.now(),
-        type: 'txt',
-        msg: '',
-        id: '',
-        chatType: 'singleChat',
+        msgLocalId: '',
+        msgServerId: '',
+        from: '',
         to: userId,
+        sender: { userId: '' },
+        conversationId: userId,
+        conversationType: 'singleChat',
+        type: 'text',
+        sendStatus: 'sent',
+        ext: {},
+        timestamp: Date.now(),
+        body: { content: '' },
       },
       unreadCount: 0,
     });
     conversationStore.setCurrentCvs({
-      chatType: 'singleChat',
+      conversationType: 'singleChat',
       conversationId: userId,
-      name: nickname,
+      conversationName: nickname,
     });
   };
 
@@ -87,7 +94,7 @@ const UserProfile = (props: UserProfileProps) => {
             {t('message')}
           </div>
         </Button>
-      ) : userId == rootStore.client.user ? null : (
+      ) : userId == readUserId(rootStore.client) ? null : (
         <Button
           type="primary"
           className={`${prefixCls}-action-btn`}

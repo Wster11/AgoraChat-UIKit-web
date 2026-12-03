@@ -1,3 +1,4 @@
+import { readUserId } from '../SDK';
 import React, { useState, useContext, useEffect } from 'react';
 import classNames from 'classnames';
 import { ConfigContext } from '../../component/config/index';
@@ -47,7 +48,7 @@ const ReactionButton = (props: ReactionButtonProps) => {
   const context = useContext(RootContext);
   const { rootStore, theme } = context;
   const themeMode = theme?.mode || 'light';
-  const myUserId = rootStore.client.user;
+  const myUserId = readUserId(rootStore.client);
   const { appUsersInfo } = rootStore.addressStore;
   const path = emoji.oldMap[reaction as keyof typeof emoji.oldMap];
 

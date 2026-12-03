@@ -17,16 +17,16 @@ import Icon from '../../component/icon';
 import Modal from '../../component/modal';
 import { useTranslation } from 'react-i18next';
 import { eventHandler } from '../../eventHandler';
-import { ChatSDK } from '../SDK';
+import { ChatSDK, readUserId } from '../SDK';
 export interface ChatroomMemberProps {
   prefix?: string;
   className?: string;
   style?: React.CSSProperties;
   chatroomId: string;
   renderHeader?: (cvs: {
-    chatType: 'singleChat' | 'groupChat' | 'chatRoom';
+    conversationType: 'singleChat' | 'groupChat' | 'chatRoom';
     conversationId: string;
-    name?: string;
+    conversationName?: string;
     unreadCount?: number;
   }) => ReactNode; // 自定义渲染 Header
   headerProps?: {
@@ -79,11 +79,17 @@ const ChatroomMember = (props: ChatroomMemberProps) => {
     if (!rootStore.loginState || !chatroomId) return;
     const chatroomData = addressStore.chatroom.filter(item => item.id === chatroomId)[0];
     if (!chatroomData) {
-      rootStore.client
-        .getChatRoomDetails({ chatRoomId: chatroomId })
-        .then(res => {
-          // @ts-ignore TODO: getChatRoomDetails 类型错误 data 是数组
-          rootStore.addressStore.setChatroom(res.data as ChatSDK.GetChatRoomDetailsResult);
+      rootStore.client.chatRoomManager
+        .getChatRoomInfo({ chatRoomId: chatroomId })
+        .then(detail => {
+          rootStore.addressStore.setChatroom([
+            {
+              id: detail.chatRoomId,
+              name: detail.name,
+              owner: detail.owner?.userId,
+              affiliations_count: detail.memberCount,
+            },
+          ] as any);
           getChatroomMembers();
           eventHandler.dispatchSuccess('getChatRoomDetails');
         })
@@ -102,12 +108,12 @@ const ChatroomMember = (props: ChatroomMemberProps) => {
 
   const [modalOpen, setModalOpen] = React.useState(false);
   useEffect(() => {
-    if (rootStore.loginState && owner == rootStore.client.user && chatroomId) {
+    if (rootStore.loginState && owner == readUserId(rootStore.client) && chatroomId) {
       rootStore.addressStore.getChatroomMuteList(chatroomId);
     }
   }, [rootStore.loginState, owner, chatroomId]);
 
-  const membersData = membersId.map(userId => {
+  const membersData: AppUserInfo[] = membersId.map(userId => {
     return {
       ...appUsersInfo[userId],
       userId,
@@ -126,7 +132,7 @@ const ChatroomMember = (props: ChatroomMemberProps) => {
     setModalOpen(false);
   };
   const allMoreAction = {
-    visible: owner == rootStore.client.user,
+    visible: owner == readUserId(rootStore.client),
     actions: [
       {
         content: 'mute',
@@ -155,7 +161,7 @@ const ChatroomMember = (props: ChatroomMemberProps) => {
     addressStore.unmuteChatRoomMember(chatroomId, data.userId);
   };
   const mutedMoreAction = {
-    visible: owner == rootStore.client.user,
+    visible: owner == readUserId(rootStore.client),
     actions: [
       {
         content: t('unmute'),
@@ -211,7 +217,7 @@ const ChatroomMember = (props: ChatroomMemberProps) => {
                   let actionConfig = allMoreAction;
                   if (muteDataToRender?.includes(item.userId)) {
                     actionConfig = {
-                      visible: owner == rootStore.client.user,
+                      visible: owner == readUserId(rootStore.client),
                       actions: [
                         {
                           content: 'remove',
@@ -305,7 +311,7 @@ const ChatroomMember = (props: ChatroomMemberProps) => {
     <div className={classString} style={{ ...style }}>
       {renderHeader ? (
         renderHeader({
-          chatType: 'chatRoom',
+          conversationType: 'chatRoom',
           conversationId: chatroomId,
         })
       ) : (
@@ -319,7 +325,7 @@ const ChatroomMember = (props: ChatroomMemberProps) => {
       )}
 
       <div className="chatroom-member-line"></div>
-      {owner == rootStore.client.user && globalConfig?.mute != false ? (
+      {owner == readUserId(rootStore.client) && globalConfig?.mute != false ? (
         <Tabs
           tabs={[
             {

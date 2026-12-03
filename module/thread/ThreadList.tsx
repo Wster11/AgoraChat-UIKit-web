@@ -96,9 +96,9 @@ const ThreadList = (props: ThreadListProps) => {
   const openThread = (item: ChatSDK.ChatThreadOverview) => {
     onClickItem?.(item);
     // close thread list modal
-    rootStore.threadStore.joinChatThread(item.id || '');
+    rootStore.threadStore.joinChatThread(item.chatThreadId || '');
     rootStore.threadStore.setThreadVisible(true);
-    rootStore.threadStore.getChatThreadDetail(item.id);
+    rootStore.threadStore.getChatThreadDetail(item.chatThreadId);
   };
   const pagingGetThreadList = () => {
     if (cursor === null) return;
@@ -115,14 +115,15 @@ const ThreadList = (props: ThreadListProps) => {
       let lastMsg = '';
       // @ts-ignore
       switch (item.lastMessage?.type) {
-        case 'txt':
+        case 'text':
           // @ts-ignore
-          lastMsg = item.lastMessage?.msg;
+          lastMsg =
+            (item.lastMessage as { body?: { content?: string } } | undefined)?.body?.content || '';
           break;
-        case 'img':
+        case 'image':
           lastMsg = `/${t('image')}/`;
           break;
-        case 'audio':
+        case 'voice':
           lastMsg = `/${t('audio')}/`;
           break;
         case 'file':
@@ -163,7 +164,7 @@ const ThreadList = (props: ThreadListProps) => {
                 )}
               </div>
               <div>{lastMsg}</div>
-              <div>{getConversationTime((item.lastMessage as any)?.time)}</div>
+              <div>{getConversationTime(item.lastMessage?.timestamp)}</div>
             </div>
           )}
         </div>

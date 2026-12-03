@@ -12,7 +12,7 @@ import { RootContext } from '../store/rootContext';
 
 import ScrollList from '../../component/scrollList';
 import { useTranslation } from 'react-i18next';
-import { ChatSDK } from 'module/SDK';
+import { ChatSDK, readUserId } from 'module/SDK';
 import { getConversationTime, getCvsIdFromMessage, getMsgSenderNickname } from '../utils/index';
 import { BaseMessageType } from '../baseMessage/BaseMessage';
 import { observer } from 'mobx-react-lite';
@@ -82,7 +82,7 @@ const ThreadMemberList = observer((props: ThreadMemberListProps) => {
       onClick: (item: string) => {
         threadStore.removeChatThreadMember(
           threadStore.currentThread.info?.parentId || '',
-          threadStore.currentThread.info?.id || '',
+          threadStore.currentThread.info?.chatThreadId || '',
           item,
         );
       },
@@ -94,7 +94,7 @@ const ThreadMemberList = observer((props: ThreadMemberListProps) => {
     threadStore
       .getThreadMembers(
         threadStore.currentThread.info?.parentId || '',
-        threadStore.currentThread.info?.id || '',
+        threadStore.currentThread.info?.chatThreadId || '',
         cursor,
       )
       .then((data: any) => {
@@ -107,7 +107,7 @@ const ThreadMemberList = observer((props: ThreadMemberListProps) => {
       });
   };
   const showMoreAction = role != 'member';
-  const myId = rootStore.client.user;
+  const myId = readUserId(rootStore.client);
   const renderItem = (member: string) => {
     const name = rootStore.addressStore.appUsersInfo?.[member]?.nickname;
     const avatarUrl = rootStore.addressStore.appUsersInfo?.[member]?.avatarurl;
@@ -170,7 +170,7 @@ const ThreadMemberList = observer((props: ThreadMemberListProps) => {
   const currentThread = rootStore.threadStore.currentThread;
   useEffect(() => {
     const groups = rootStore.addressStore.groups || [];
-    const myId = rootStore.client.user;
+    const myId = readUserId(rootStore.client);
     if (currentThread?.info?.parentId) {
       groups.forEach(item => {
         if (item.groupid == currentThread?.info?.parentId) {
@@ -192,13 +192,13 @@ const ThreadMemberList = observer((props: ThreadMemberListProps) => {
         }
       });
     }
-  }, [currentThread?.info?.id]);
+  }, [currentThread?.info?.chatThreadId]);
 
   useEffect(() => {
     threadStore
       .getThreadMembers(
         threadStore.currentThread.info?.parentId || '',
-        threadStore.currentThread.info?.id || '',
+        threadStore.currentThread.info?.chatThreadId || '',
       )
       .then((data: any) => {
         setCursor(data?.cursor || '');

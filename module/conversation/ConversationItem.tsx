@@ -1,3 +1,4 @@
+import { readUserId } from '../SDK';
 import React, { FC, useState, ReactNode, useContext, MouseEventHandler } from 'react';
 import classNames from 'classnames';
 import { ConfigContext } from '../../component/config/index';
@@ -114,7 +115,7 @@ let ConversationItem: FC<ConversationItemProps> = props => {
   };
 
   const handleClick: React.MouseEventHandler<HTMLDivElement> = e => {
-    rootStore?.conversationStore.setAtType(data.chatType, data.conversationId, 'NONE');
+    rootStore?.conversationStore.setAtType(data.conversationType, data.conversationId, 'NONE');
     onClick && onClick(e);
   };
 
@@ -139,11 +140,11 @@ let ConversationItem: FC<ConversationItemProps> = props => {
     }
     cvsStore.deleteConversation(data);
 
-    rootStore.client
+    rootStore.client.chatManager
       .deleteConversation({
-        channel: data.conversationId,
-        chatType: data.chatType as 'singleChat' | 'groupChat',
-        deleteRoam: true,
+        conversationId: data.conversationId,
+        conversationType: data.conversationType as 'singleChat' | 'groupChat',
+        deleteRoamingMessages: true,
       })
       .then(() => {
         eventHandler.dispatchSuccess('deleteConversation');
@@ -156,22 +157,24 @@ let ConversationItem: FC<ConversationItemProps> = props => {
 
   const pinCvs = () => {
     rootStore?.conversationStore.pinConversation(
-      data.chatType,
+      data.conversationType,
       data.conversationId,
       !data.isPinned,
     );
     setIsPopoverOpen(false);
   };
 
+  const muted =
+    data.conversationType === 'groupChat' ? data.remindType === 'AT' : data.remindType === 'NONE';
   const setSilent = () => {
-    if (data.silent) {
+    if (muted) {
       rootStore?.conversationStore.clearRemindTypeForConversation({
-        chatType: data.chatType,
+        conversationType: data.conversationType,
         conversationId: data.conversationId,
       });
     } else {
       rootStore?.conversationStore.setSilentModeForConversation({
-        chatType: data.chatType,
+        conversationType: data.conversationType,
         conversationId: data.conversationId,
       });
     }
@@ -211,8 +214,8 @@ let ConversationItem: FC<ConversationItemProps> = props => {
                 onClick={setSilent}
                 className={themeMode == 'dark' ? 'cui-li-dark' : ''}
               >
-                <Icon type={data.silent ? 'BELL_SLASH' : 'BELL'}></Icon>
-                {data.silent ? t('unmuteNotification') : t('muteNotification')}
+                <Icon type={muted ? 'BELL_SLASH' : 'BELL'}></Icon>
+                {muted ? t('unmuteNotification') : t('muteNotification')}
               </li>
             );
           }
@@ -235,17 +238,22 @@ let ConversationItem: FC<ConversationItemProps> = props => {
   let lastMsg: ReactNode | ReactNode[] = '';
 
   switch (data.lastMessage?.type) {
-    case 'txt':
-      if (data.lastMessage?.msg == 'the combine message') {
+    case 'text': {
+      const content =
+        data.lastMessage.body && 'content' in data.lastMessage.body
+          ? data.lastMessage.body.content
+          : '';
+      if (content == 'the combine message') {
         lastMsg = `/${t('chatHistory')}/`;
       } else {
-        lastMsg = renderTxt(data.lastMessage?.msg, false);
+        lastMsg = renderTxt(content, false);
       }
       break;
-    case 'img':
+    }
+    case 'image':
       lastMsg = `[${t('image')}]`;
       break;
-    case 'audio':
+    case 'voice':
       lastMsg = `[${t('audio')}]`;
       break;
     case 'file':
@@ -254,13 +262,18 @@ let ConversationItem: FC<ConversationItemProps> = props => {
     case 'video':
       lastMsg = `[${t('video')}]`;
       break;
-    case 'custom':
-      if (data.lastMessage.customEvent == 'userCard') {
+    case 'custom': {
+      const event =
+        data.lastMessage.body && 'event' in data.lastMessage.body
+          ? data.lastMessage.body.event
+          : '';
+      if (event == 'userCard') {
         lastMsg = `[${t('contact')}]`;
       } else {
         lastMsg = `[${t('custom')}]`;
       }
       break;
+    }
     // @ts-ignore
     case 'combine':
       lastMsg = `[${t('chatHistory')}]`;
@@ -274,9 +287,9 @@ let ConversationItem: FC<ConversationItemProps> = props => {
       break;
   }
   lastMsg = renderMessageContent?.(data.lastMessage as BaseMessageType) ?? lastMsg;
-  if (data.chatType == 'groupChat') {
+  if (data.conversationType == 'groupChat') {
     const msgFrom = data.lastMessage?.from || '';
-    let from = msgFrom && msgFrom !== rootStore.client.context.userId ? `${msgFrom}: ` : '';
+    let from = msgFrom && msgFrom !== readUserId(rootStore.client) ? `${msgFrom}: ` : '';
     const groupItem = getGroupItemFromGroupsById(data.conversationId);
     if (groupItem) {
       const memberIdx = getGroupMemberIndexByUserId(groupItem, msgFrom) ?? -1;
@@ -308,17 +321,15 @@ let ConversationItem: FC<ConversationItemProps> = props => {
         avatar
       ) : (
         // 在会话列表不显示在线状态 isOnline={data.isOnline}
-        <Avatar src={data.avatarUrl} size={avatarSize} shape={avatarShape}>
-          {data.name || data.conversationId}
+        <Avatar src={data.conversationAvatar} size={avatarSize} shape={avatarShape}>
+          {data.conversationName || data.conversationId}
         </Avatar>
       )}
 
       <div className={`${prefixCls}-content`}>
-        <span className={`${prefixCls}-nickname ${data.silent ? 'has-silent' : ''}`}>
-          {data.name || data.conversationId}
-          {data.silent && (
-            <Icon type="BELL_SLASH" className={`${prefixCls}-nickname-silent`}></Icon>
-          )}
+        <span className={`${prefixCls}-nickname ${muted ? 'has-silent' : ''}`}>
+          {data.conversationName || data.conversationId}
+          {muted && <Icon type="BELL_SLASH" className={`${prefixCls}-nickname-silent`}></Icon>}
         </span>
         <span className={`${prefixCls}-message`}>
           {<AtTag type={data?.atType} />}
@@ -327,7 +338,8 @@ let ConversationItem: FC<ConversationItemProps> = props => {
       </div>
       <div className={`${prefixCls}-info`}>
         <span className={`${prefixCls}-time`}>
-          {formatDateTime?.(data.lastMessage?.time) || getConversationTime(data.lastMessage?.time)}
+          {formatDateTime?.(data.lastMessage?.timestamp) ||
+            getConversationTime(data.lastMessage?.timestamp)}
         </span>
         {showMore ? (
           <Tooltip
@@ -360,7 +372,7 @@ let ConversationItem: FC<ConversationItemProps> = props => {
             }}
           >
             <Badge
-              dot={data.silent}
+              dot={muted}
               count={data.unreadCount || 0}
               color={
                 badgeColor || themeMode === 'dark'

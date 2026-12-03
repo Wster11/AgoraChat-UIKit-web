@@ -21,21 +21,15 @@ const RecalledMessage = (props: RecalledMessageProps) => {
   const prefixCls = getPrefixCls('message-recall', customizePrefixCls);
   const classSting = classNames(prefixCls, className);
   // @ts-ignore
-  if (!message?.chatType) {
+  if (!message?.conversationType) {
     return null;
   }
   const { t } = useTranslation();
-  // @ts-ignore
-  // if (message.bySelf) {
-  //   // @ts-ignore
-  //   message.msg = t('you') + t('unsentAMessage');
-  // } else {
-  //   // @ts-ignore
-  //   message.msg = message.from + t('unsentAMessage');
-  // }
-  // @ts-ignore
-  // message.msg = t('unsupportedMessageType');
-  const msg = { ...message, msg: t('unsupportedMessageType') };
+  const textMessage = {
+    ...message,
+    type: 'text' as const,
+    body: { content: t('unsupportedMessageType') },
+  };
   return (
     <TextMessage
       style={style}
@@ -44,7 +38,7 @@ const RecalledMessage = (props: RecalledMessageProps) => {
       reaction={false}
       className={classSting}
       bubbleClass={classSting}
-      textMessage={msg as unknown as TextMessageProps['textMessage']}
+      textMessage={textMessage as unknown as TextMessageProps['textMessage']}
     />
   );
 };

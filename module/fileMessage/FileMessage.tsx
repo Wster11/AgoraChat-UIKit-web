@@ -10,7 +10,7 @@ import download from '../utils/download';
 import rootStore from '../store/index';
 import { getCvsIdFromMessage } from '../utils';
 import { observer } from 'mobx-react-lite';
-import { ChatSDK } from '../SDK';
+import { ChatSDK, readUserId } from '../SDK';
 import { RootContext } from '../store/rootContext';
 import { usePinnedMessage } from '../hooks/usePinnedMessage';
 export interface FileMessageProps extends BaseMessageProps {
@@ -42,7 +42,9 @@ const FileMessage = (props: FileMessageProps) => {
     ...baseMsgProps
   } = props;
 
-  const { filename, file_length, from, reactions, status } = fileMessage;
+  const filename = fileMessage.body?.filename;
+  const fileLength = fileMessage.body?.fileLength || 0;
+  const { from, reactions, status } = fileMessage;
   const { getPrefixCls } = React.useContext(ConfigContext);
   const prefixCls = getPrefixCls('message-file', customizePrefixCls);
   let { bySelf } = fileMessage;
@@ -53,11 +55,11 @@ const FileMessage = (props: FileMessageProps) => {
   const { pinMessage } = usePinnedMessage({
     conversation: {
       conversationId: conversationId,
-      conversationType: fileMessage.chatType,
+      conversationType: fileMessage.conversationType,
     },
   });
   if (typeof bySelf == 'undefined') {
-    bySelf = fileMessage.from === rootStore.client.context.userId;
+    bySelf = fileMessage.from === readUserId(rootStore.client);
   }
   if (!type) {
     type = bySelf ? 'primary' : 'secondly';
@@ -75,7 +77,7 @@ const FileMessage = (props: FileMessageProps) => {
   const handleClick = () => {
     const preventDefault = onClick && onClick(fileMessage);
     if (preventDefault === true) return;
-    fetch(fileMessage.url)
+    fetch(fileMessage.body?.url || '')
       .then(res => {
         return res.blob();
       })
@@ -84,14 +86,17 @@ const FileMessage = (props: FileMessageProps) => {
 
         // 消息是发给自己的单聊消息，回复read ack， 引用、转发的消息、已经是read状态的消息，不发read ack
         if (
-          fileMessage.chatType == 'singleChat' &&
-          fileMessage.from != rootStore.client.context.userId &&
+          fileMessage.conversationType == 'singleChat' &&
+          fileMessage.from != readUserId(rootStore.client) &&
           // @ts-ignore
           fileMessage.status != 'read' &&
           !fileMessage.isChatThread &&
-          fileMessage.to == rootStore.client.context.userId
+          fileMessage.to == readUserId(rootStore.client)
         ) {
-          rootStore.messageStore.sendReadAck(fileMessage.id, fileMessage.from || '');
+          rootStore.messageStore.sendReadAck(
+            fileMessage.msgServerId || fileMessage.msgLocalId,
+            fileMessage.from || '',
+          );
         }
       })
       .catch(err => {
@@ -107,17 +112,17 @@ const FileMessage = (props: FileMessageProps) => {
 
     rootStore.messageStore.deleteMessage(
       {
-        chatType: fileMessage.chatType,
+        conversationType: fileMessage.conversationType,
         conversationId: conversationId,
       },
       // @ts-ignore
-      fileMessage.mid || fileMessage.id,
+      fileMessage.msgServerId || fileMessage.msgLocalId,
     );
   };
 
   const handlePinMessage = () => {
     //@ts-ignore
-    pinMessage(fileMessage.mid || fileMessage.id);
+    pinMessage(fileMessage.msgServerId || fileMessage.msgLocalId);
   };
 
   const handleClickEmoji = (emojiString: string) => {
@@ -125,11 +130,11 @@ const FileMessage = (props: FileMessageProps) => {
 
     rootStore.messageStore.addReaction(
       {
-        chatType: fileMessage.chatType,
+        conversationType: fileMessage.conversationType,
         conversationId: conversationId,
       },
       // @ts-ignore
-      fileMessage.mid || fileMessage.id,
+      fileMessage.msgServerId || fileMessage.msgLocalId,
       emojiString,
     );
   };
@@ -138,11 +143,11 @@ const FileMessage = (props: FileMessageProps) => {
     const conversationId = getCvsIdFromMessage(fileMessage);
     rootStore.messageStore.deleteReaction(
       {
-        chatType: fileMessage.chatType,
+        conversationType: fileMessage.conversationType,
         conversationId: conversationId,
       },
       // @ts-ignore
-      fileMessage.mid || fileMessage.id,
+      fileMessage.msgServerId || fileMessage.msgLocalId,
       emojiString,
     );
   };
@@ -154,22 +159,22 @@ const FileMessage = (props: FileMessageProps) => {
         if (item.count > 3 && item.userList.length <= 3) {
           rootStore.messageStore.getReactionUserList(
             {
-              chatType: fileMessage.chatType,
+              conversationType: fileMessage.conversationType,
               conversationId: conversationId,
             },
             // @ts-ignore
-            fileMessage.mid || fileMessage.id,
+            fileMessage.msgServerId || fileMessage.msgLocalId,
             emojiString,
           );
         }
 
         if (item.isAddedBySelf) {
-          const index = item.userList.indexOf(rootStore.client.user);
+          const index = item.userList.indexOf(readUserId(rootStore.client));
           if (index > -1) {
             const findItem = item.userList.splice(index, 1)[0];
             item.userList.unshift(findItem);
           } else {
-            item.userList.unshift(rootStore.client.user);
+            item.userList.unshift(readUserId(rootStore.client));
           }
         }
       }
@@ -180,11 +185,11 @@ const FileMessage = (props: FileMessageProps) => {
     const conversationId = getCvsIdFromMessage(fileMessage);
     rootStore.messageStore.recallMessage(
       {
-        chatType: fileMessage.chatType,
+        conversationType: fileMessage.conversationType,
         conversationId: conversationId,
       },
       // @ts-ignore
-      fileMessage.mid || fileMessage.id,
+      fileMessage.msgServerId || fileMessage.msgLocalId,
       fileMessage.isChatThread,
       true,
     );
@@ -192,14 +197,14 @@ const FileMessage = (props: FileMessageProps) => {
 
   const handleSelectMessage = () => {
     const selectable =
-      rootStore.messageStore.selectedMessage[fileMessage.chatType as 'singleChat' | 'groupChat'][
-        conversationId
-      ]?.selectable;
+      rootStore.messageStore.selectedMessage[
+        fileMessage.conversationType as 'singleChat' | 'groupChat'
+      ][conversationId]?.selectable;
     if (selectable) return; // has shown checkbox
 
     rootStore.messageStore.setSelectedMessage(
       {
-        chatType: fileMessage.chatType,
+        conversationType: fileMessage.conversationType,
         conversationId: conversationId,
       },
       {
@@ -215,15 +220,15 @@ const FileMessage = (props: FileMessageProps) => {
 
   const select =
     rootStore.messageStore &&
-    rootStore.messageStore.selectedMessage[fileMessage.chatType as 'singleChat' | 'groupChat'][
-      conversationId
-    ]?.selectable;
+    rootStore.messageStore.selectedMessage[
+      fileMessage.conversationType as 'singleChat' | 'groupChat'
+    ][conversationId]?.selectable;
 
   const handleMsgCheckChange = (checked: boolean) => {
     const checkedMessages =
-      rootStore.messageStore.selectedMessage[fileMessage.chatType as 'singleChat' | 'groupChat'][
-        conversationId
-      ]?.selectedMessage;
+      rootStore.messageStore.selectedMessage[
+        fileMessage.conversationType as 'singleChat' | 'groupChat'
+      ][conversationId]?.selectedMessage;
 
     let changedList = checkedMessages;
     if (checked) {
@@ -231,12 +236,14 @@ const FileMessage = (props: FileMessageProps) => {
     } else {
       changedList = checkedMessages.filter(item => {
         // @ts-ignore
-        return !(item.id == fileMessage.id || item.mid == fileMessage.id);
+        return !(
+          item.msgLocalId == fileMessage.msgLocalId || item.msgServerId == fileMessage.msgServerId
+        );
       });
     }
     rootStore.messageStore.setSelectedMessage(
       {
-        chatType: fileMessage.chatType,
+        conversationType: fileMessage.conversationType,
         conversationId: conversationId,
       },
       {
@@ -249,7 +256,7 @@ const FileMessage = (props: FileMessageProps) => {
   // @ts-ignore
   const _thread =
     // @ts-ignore
-    fileMessage.chatType == 'groupChat' &&
+    fileMessage.conversationType == 'groupChat' &&
     thread &&
     // @ts-ignore
     !fileMessage.chatThread &&
@@ -267,7 +274,7 @@ const FileMessage = (props: FileMessageProps) => {
 
   // join the thread
   const handleClickThreadTitle = () => {
-    rootStore.threadStore.joinChatThread(fileMessage.chatThreadOverview?.id || '');
+    rootStore.threadStore.joinChatThread(fileMessage.chatThreadOverview?.chatThreadId || '');
     rootStore.threadStore.setCurrentThread({
       visible: true,
       creating: false,
@@ -276,18 +283,18 @@ const FileMessage = (props: FileMessageProps) => {
     });
     rootStore.threadStore.setThreadVisible(true);
 
-    rootStore.threadStore.getChatThreadDetail(fileMessage?.chatThreadOverview?.id || '');
+    rootStore.threadStore.getChatThreadDetail(fileMessage?.chatThreadOverview?.chatThreadId || '');
   };
 
   return (
     <BaseMessage
-      id={fileMessage.id}
+      id={fileMessage.msgLocalId}
       className={bubbleClass}
       message={fileMessage}
       bubbleType={type}
       direction={bySelf ? 'rtl' : 'ltr'}
       shape={shape}
-      time={fileMessage.time}
+      time={fileMessage.timestamp}
       nickName={nickName}
       onReplyMessage={handleReplyMsg}
       onDeleteMessage={handleDeleteMsg}
@@ -312,7 +319,7 @@ const FileMessage = (props: FileMessageProps) => {
       <div className={classString} style={style}>
         <div className={`${prefixCls}-info`}>
           <span onClick={handleClick}>{filename}</span>
-          <span>{(file_length / 1024).toFixed(2)}kb</span>
+          <span>{(fileLength / 1024).toFixed(2)}kb</span>
         </div>
         <div className={`${prefixCls}-icon`}>
           <Icon type={iconType} height="32px" width="32px" color="#ACB4B9"></Icon>

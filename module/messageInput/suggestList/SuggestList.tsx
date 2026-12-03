@@ -1,3 +1,4 @@
+import { readUserId } from '../../SDK';
 import React, { FC, useEffect, useState, useRef, useMemo } from 'react';
 import classNames from 'classnames';
 import { ConfigContext } from '../../../component/config/index';
@@ -81,7 +82,7 @@ const SuggestList: FC<SuggestListProps> = props => {
 
   const filteredUsers = useMemo(() => {
     return searchUser(
-      [AT_ALL_ITEM, ...memberList].filter(user => user.userId !== client.user),
+      [AT_ALL_ITEM, ...memberList].filter(user => user.userId !== readUserId(client)),
       props.queryString,
     );
   }, [memberList, props.queryString]);

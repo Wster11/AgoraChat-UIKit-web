@@ -1,6 +1,7 @@
 import React, { ReactNode, useState, useContext } from 'react';
 import BaseMessage, { BaseMessageProps, renderUserProfileProps } from '../baseMessage';
-import { ChatSDK } from '../SDK';
+import type { Message } from 'agora-chat';
+import { ChatSDK, readUserId } from '../SDK';
 import rootStore from '../store/index';
 import { getCvsIdFromMessage } from '../utils';
 import classNames from 'classnames';
@@ -64,16 +65,19 @@ const CombinedMessage = (props: CombinedMessageProps) => {
     ...others
   } = props;
   //   combinedMessage = comMsg;
-  let { bySelf, time, from, reactions, title, summary } = combinedMessage;
+  let { bySelf, from, reactions, body } = combinedMessage;
+  const time = combinedMessage.timestamp;
+  const title = body?.title;
+  const summary = body?.summary;
   const conversationId = getCvsIdFromMessage(combinedMessage);
   const { pinMessage } = usePinnedMessage({
     conversation: {
       conversationId: conversationId,
-      conversationType: combinedMessage.chatType,
+      conversationType: combinedMessage.conversationType,
     },
   });
   if (typeof bySelf == 'undefined') {
-    bySelf = from == rootStore.client.context.userId;
+    bySelf = from == readUserId(rootStore.client);
   }
   let type = props.type;
   if (!type) {
@@ -89,11 +93,11 @@ const CombinedMessage = (props: CombinedMessageProps) => {
     const conversationId = getCvsIdFromMessage(combinedMessage);
     rootStore.messageStore.deleteMessage(
       {
-        chatType: combinedMessage.chatType,
+        conversationType: combinedMessage.conversationType,
         conversationId: conversationId,
       },
       // @ts-ignore
-      combinedMessage.mid || combinedMessage.id,
+      combinedMessage.msgServerId || combinedMessage.msgLocalId,
     );
   };
 
@@ -106,11 +110,11 @@ const CombinedMessage = (props: CombinedMessageProps) => {
     const conversationId = getCvsIdFromMessage(combinedMessage);
     rootStore.messageStore.addReaction(
       {
-        chatType: combinedMessage.chatType,
+        conversationType: combinedMessage.conversationType,
         conversationId: conversationId,
       },
       // @ts-ignore
-      combinedMessage.mid || combinedMessage.id,
+      combinedMessage.msgServerId || combinedMessage.msgLocalId,
       emojiString,
     );
   };
@@ -119,11 +123,11 @@ const CombinedMessage = (props: CombinedMessageProps) => {
     const conversationId = getCvsIdFromMessage(combinedMessage);
     rootStore.messageStore.deleteReaction(
       {
-        chatType: combinedMessage.chatType,
+        conversationType: combinedMessage.conversationType,
         conversationId: conversationId,
       },
       // @ts-ignore
-      combinedMessage.mid || combinedMessage.id,
+      combinedMessage.msgServerId || combinedMessage.msgLocalId,
       emojiString,
     );
   };
@@ -136,22 +140,22 @@ const CombinedMessage = (props: CombinedMessageProps) => {
           if (item.count > 3 && item.userList.length <= 3) {
             rootStore.messageStore.getReactionUserList(
               {
-                chatType: combinedMessage.chatType,
+                conversationType: combinedMessage.conversationType,
                 conversationId: conversationId,
               },
               // @ts-ignore
-              combinedMessage.mid || combinedMessage.id,
+              combinedMessage.msgServerId || combinedMessage.msgLocalId,
               emojiString,
             );
           }
 
           if (item.isAddedBySelf) {
-            const index = item.userList.indexOf(rootStore.client.user);
+            const index = item.userList.indexOf(readUserId(rootStore.client));
             if (index > -1) {
               const findItem = item.userList.splice(index, 1)[0];
               item.userList.unshift(findItem);
             } else {
-              item.userList.unshift(rootStore.client.user);
+              item.userList.unshift(readUserId(rootStore.client));
             }
           }
         }
@@ -163,11 +167,11 @@ const CombinedMessage = (props: CombinedMessageProps) => {
     const conversationId = getCvsIdFromMessage(combinedMessage);
     rootStore.messageStore.recallMessage(
       {
-        chatType: combinedMessage.chatType,
+        conversationType: combinedMessage.conversationType,
         conversationId: conversationId,
       },
       // @ts-ignore
-      combinedMessage.mid || combinedMessage.id,
+      combinedMessage.msgServerId || combinedMessage.msgLocalId,
       combinedMessage.isChatThread,
       true,
     );
@@ -196,13 +200,13 @@ const CombinedMessage = (props: CombinedMessageProps) => {
       let content;
       msg.bySelf = false;
       switch (msg?.type) {
-        case 'txt':
+        case 'text':
           content = (
             <TextMessage
               select={false}
               customAction={{ visible: false }}
               reaction={false}
-              key={msg.id}
+              key={msg.msgLocalId || msg.msgServerId}
               bubbleType="none"
               textMessage={msg as TextMessageType}
               direction="ltr"
@@ -212,13 +216,13 @@ const CombinedMessage = (props: CombinedMessageProps) => {
             />
           );
           break;
-        case 'img':
+        case 'image':
           content = (
             <ImageMessage
               select={false}
               imageMessage={msg as ImageMessageType}
               direction="ltr"
-              key={msg.id}
+              key={msg.msgLocalId || msg.msgServerId}
               reaction={false}
               customAction={{ visible: false }}
               thread={false}
@@ -231,7 +235,7 @@ const CombinedMessage = (props: CombinedMessageProps) => {
           content = (
             <FileMessage
               select={false}
-              key={msg.id}
+              key={msg.msgLocalId || msg.msgServerId}
               fileMessage={msg as FileMessageType}
               direction="ltr"
               type="secondly"
@@ -243,11 +247,11 @@ const CombinedMessage = (props: CombinedMessageProps) => {
             />
           );
           break;
-        case 'audio':
+        case 'voice':
           content = (
             <AudioMessage
               select={false}
-              key={msg.id}
+              key={msg.msgLocalId || msg.msgServerId}
               audioMessage={msg as AudioMessageType}
               type="secondly"
               reaction={false}
@@ -263,7 +267,7 @@ const CombinedMessage = (props: CombinedMessageProps) => {
           content = (
             <VideoMessage
               select={false}
-              key={msg.id}
+              key={msg.msgLocalId || msg.msgServerId}
               videoMessage={msg as VideoMessageType & ChatSDK.VideoMsgBody}
               direction="ltr"
               type="secondly"
@@ -276,11 +280,11 @@ const CombinedMessage = (props: CombinedMessageProps) => {
           );
           break;
         case 'custom':
-          if (msg.customEvent == 'userCard') {
+          if (msg.body && 'event' in msg.body && msg.body.event == 'userCard') {
             content = (
               <UserCardMessage
                 select={false}
-                key={msg.id}
+                key={msg.msgLocalId || msg.msgServerId}
                 customMessage={msg as CustomMessageType}
                 direction="ltr"
                 type="secondly"
@@ -295,7 +299,7 @@ const CombinedMessage = (props: CombinedMessageProps) => {
             content = (
               <TextMessage
                 select={false}
-                key={msg.id}
+                key={msg.msgLocalId || msg.msgServerId}
                 bubbleType="none"
                 textMessage={msg as unknown as TextMessageType}
                 direction="ltr"
@@ -312,7 +316,7 @@ const CombinedMessage = (props: CombinedMessageProps) => {
           content = (
             <CombinedMessage
               select={false}
-              key={msg.id}
+              key={msg.msgLocalId || msg.msgServerId}
               combinedMessage={msg as CombinedMessageProps['combinedMessage']}
               direction="ltr"
               type="secondly"
@@ -341,29 +345,35 @@ const CombinedMessage = (props: CombinedMessageProps) => {
       return;
     }
     setModalOpen(true);
-    if (combinedMessage.messages) {
-      createDetailContent(combinedMessage.messages);
+    if (combinedMessage.body?.messageList) {
+      createDetailContent(
+        combinedMessage.body.messageList as (BaseMessageType & { bySelf: boolean })[],
+      );
       return;
     }
-    rootStore.client
+    rootStore.client.chatManager
       .downloadAndParseCombineMessage({
-        url: combinedMessage.url || '',
-        secret: combinedMessage.secret || '',
+        message: combinedMessage as unknown as Message,
       })
       .then((data: any) => {
-        combinedMessage.messages = data;
+        if (combinedMessage.body) {
+          combinedMessage.body = { ...combinedMessage.body, messageList: data };
+        }
         createDetailContent(data);
 
         // 消息是发给自己的单聊消息，回复read ack， 引用、转发的消息、已经是read状态的消息，不发read ack
         if (
-          combinedMessage.chatType == 'singleChat' &&
-          combinedMessage.from != rootStore.client.context.userId &&
+          combinedMessage.conversationType == 'singleChat' &&
+          combinedMessage.from != readUserId(rootStore.client) &&
           // @ts-ignore
           combinedMessage.status != 'read' &&
           !combinedMessage.isChatThread &&
-          combinedMessage.to == rootStore.client.context.userId
+          combinedMessage.to == readUserId(rootStore.client)
         ) {
-          rootStore.messageStore.sendReadAck(combinedMessage.id, combinedMessage.from || '');
+          rootStore.messageStore.sendReadAck(
+            combinedMessage.msgServerId || combinedMessage.msgLocalId,
+            combinedMessage.from || '',
+          );
         }
       })
       .catch(() => {
@@ -375,12 +385,13 @@ const CombinedMessage = (props: CombinedMessageProps) => {
   const handleSelectMessage = () => {
     const selectable =
       // @ts-ignore
-      rootStore.messageStore.selectedMessage[combinedMessage.chatType][conversationId]?.selectable;
+      rootStore.messageStore.selectedMessage[combinedMessage.conversationType][conversationId]
+        ?.selectable;
     if (selectable) return; // has shown checkbox
 
     rootStore.messageStore.setSelectedMessage(
       {
-        chatType: combinedMessage.chatType,
+        conversationType: combinedMessage.conversationType,
         conversationId: conversationId,
       },
       {
@@ -396,12 +407,13 @@ const CombinedMessage = (props: CombinedMessageProps) => {
 
   const select =
     // @ts-ignore
-    rootStore.messageStore.selectedMessage[combinedMessage.chatType][conversationId]?.selectable;
+    rootStore.messageStore.selectedMessage[combinedMessage.conversationType][conversationId]
+      ?.selectable;
 
   const handleMsgCheckChange = (checked: boolean) => {
     const checkedMessages =
       // @ts-ignore
-      rootStore.messageStore.selectedMessage[combinedMessage.chatType][conversationId]
+      rootStore.messageStore.selectedMessage[combinedMessage.conversationType][conversationId]
         ?.selectedMessage;
 
     let changedList = checkedMessages;
@@ -411,12 +423,15 @@ const CombinedMessage = (props: CombinedMessageProps) => {
       // @ts-ignore
       changedList = checkedMessages.filter(item => {
         // @ts-ignore
-        return !(item.id == combinedMessage.id || item.mid == combinedMessage.id);
+        return !(
+          item.msgLocalId == combinedMessage.msgLocalId ||
+          item.msgServerId == combinedMessage.msgServerId
+        );
       });
     }
     rootStore.messageStore.setSelectedMessage(
       {
-        chatType: combinedMessage.chatType,
+        conversationType: combinedMessage.conversationType,
         conversationId: conversationId,
       },
       {
@@ -429,7 +444,7 @@ const CombinedMessage = (props: CombinedMessageProps) => {
   // @ts-ignore
   const _thread =
     // @ts-ignore
-    combinedMessage.chatType == 'groupChat' &&
+    combinedMessage.conversationType == 'groupChat' &&
     thread &&
     // @ts-ignore
     !combinedMessage.chatThread &&
@@ -447,7 +462,7 @@ const CombinedMessage = (props: CombinedMessageProps) => {
 
   // join the thread
   const handleClickThreadTitle = () => {
-    rootStore.threadStore.joinChatThread(combinedMessage.chatThreadOverview?.id || '');
+    rootStore.threadStore.joinChatThread(combinedMessage.chatThreadOverview?.chatThreadId || '');
     rootStore.threadStore.setCurrentThread({
       visible: true,
       creating: false,
@@ -456,19 +471,21 @@ const CombinedMessage = (props: CombinedMessageProps) => {
     });
     rootStore.threadStore.setThreadVisible(true);
 
-    rootStore.threadStore.getChatThreadDetail(combinedMessage?.chatThreadOverview?.id || '');
+    rootStore.threadStore.getChatThreadDetail(
+      combinedMessage?.chatThreadOverview?.chatThreadId || '',
+    );
   };
 
   const handlePinMessage = () => {
     //@ts-ignore
-    pinMessage(combinedMessage.mid || combinedMessage.id);
+    pinMessage(combinedMessage.msgServerId || combinedMessage.msgLocalId);
   };
 
   return (
     <>
       {!onlyContent ? (
         <BaseMessage
-          id={combinedMessage.id}
+          id={combinedMessage.msgLocalId}
           message={combinedMessage}
           direction={bySelf ? 'rtl' : 'ltr'}
           time={time}

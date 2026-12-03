@@ -1,3 +1,4 @@
+import { readUserId } from '../SDK';
 import React, { FC, useEffect, useRef, useState, useContext, useCallback } from 'react';
 import ReactDOM from 'react-dom';
 import classNames from 'classnames';
@@ -90,23 +91,29 @@ const GroupMember: FC<GroupMemberProps> = props => {
     if (result == false) return;
     const name = addressStore.appUsersInfo?.[userId]?.nickname;
     conversationStore.addConversation({
-      chatType: 'singleChat',
+      conversationType: 'singleChat',
       conversationId: userId,
-      name: name,
+      conversationName: name,
       lastMessage: {
-        time: Date.now(),
-        type: 'txt',
-        msg: '',
-        id: '',
-        chatType: 'singleChat',
+        msgLocalId: '',
+        msgServerId: '',
+        from: '',
         to: userId,
+        sender: { userId: '' },
+        conversationId: userId,
+        conversationType: 'singleChat',
+        type: 'text',
+        sendStatus: 'sent',
+        ext: {},
+        timestamp: Date.now(),
+        body: { content: '' },
       },
       unreadCount: 0,
     });
     conversationStore.setCurrentCvs({
-      chatType: 'singleChat',
+      conversationType: 'singleChat',
       conversationId: userId,
-      name: name,
+      conversationName: name,
     });
     onPrivateChat?.(userId);
   };
@@ -295,7 +302,7 @@ const GroupMember: FC<GroupMemberProps> = props => {
               onCheckboxChange={handleSelect}
               moreAction={
                 moreAction ||
-                (item.userId == rootStore.client.user
+                (item.userId == readUserId(rootStore.client)
                   ? undefined
                   : {
                       visible: true,
@@ -391,7 +398,7 @@ const GroupMember: FC<GroupMemberProps> = props => {
             ? groupMembers
             : [
                 {
-                  userId: rootStore.client.user,
+                  userId: readUserId(rootStore.client),
                 },
                 ...chatbotIds,
               ]

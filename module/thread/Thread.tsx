@@ -5,7 +5,7 @@ import classNames from 'classnames';
 import { ConfigContext } from '../../component/config/index';
 import './style/style.scss';
 // @ts-ignore
-import { ChatSDK } from '../../SDK';
+import { ChatSDK, readUserId } from '../SDK';
 import { useTranslation } from 'react-i18next';
 import Header from '../header';
 import MessageInput, { MessageInputProps } from '../messageInput';
@@ -63,7 +63,7 @@ const Thread = (props: ThreadProps) => {
   const renderMsgDom = (msg: ChatSDK.MessagesType = {}) => {
     let content;
     switch (msg.type) {
-      case 'txt':
+      case 'text':
         content = (
           <TextMessage
             renderUserProfile={() => null}
@@ -71,21 +71,21 @@ const Thread = (props: ThreadProps) => {
             customAction={{ visible: false }}
             reaction={false}
             thread={false}
-            key={msg.id}
+            key={msg.msgLocalId || msg.msgServerId}
             bubbleType="none"
             textMessage={msg}
             direction="ltr"
           />
         );
         break;
-      case 'img':
+      case 'image':
         content = (
           <ImageMessage
             renderUserProfile={() => null}
             messageStatus={false}
             imageMessage={msg}
             direction="ltr"
-            key={msg.id}
+            key={msg.msgLocalId || msg.msgServerId}
             reaction={false}
             thread={false}
             customAction={{ visible: false }}
@@ -98,7 +98,7 @@ const Thread = (props: ThreadProps) => {
             renderUserProfile={() => null}
             messageStatus={false}
             bubbleStyle={{ minWidth: '160px' }}
-            key={msg.id}
+            key={msg.msgLocalId || msg.msgServerId}
             fileMessage={msg}
             direction="ltr"
             type="secondly"
@@ -108,12 +108,12 @@ const Thread = (props: ThreadProps) => {
           />
         );
         break;
-      case 'audio':
+      case 'voice':
         content = (
           <AudioMessage
             renderUserProfile={() => null}
             messageStatus={false}
-            key={msg.id}
+            key={msg.msgLocalId || msg.msgServerId}
             audioMessage={msg}
             direction="ltr"
             type="secondly"
@@ -128,7 +128,7 @@ const Thread = (props: ThreadProps) => {
           <CombinedMessage
             renderUserProfile={() => null}
             messageStatus={false}
-            key={msg.id}
+            key={msg.msgLocalId || msg.msgServerId}
             combinedMessage={msg}
             direction="ltr"
             type="secondly"
@@ -141,7 +141,7 @@ const Thread = (props: ThreadProps) => {
       case 'video':
         content = (
           <VideoMessage
-            key={msg.id}
+            key={msg.msgLocalId || msg.msgServerId}
             videoMessage={msg}
             renderUserProfile={() => null}
             thread={false}
@@ -153,11 +153,11 @@ const Thread = (props: ThreadProps) => {
         );
         break;
       case 'custom':
-        if (msg.customEvent == 'userCard') {
+        if (msg.body?.event == 'userCard') {
           content = (
             <UserCardMessage
               renderUserProfile={() => null}
-              key={msg.id}
+              key={msg.msgLocalId || msg.msgServerId}
               thread={false}
               customMessage={msg}
               type="secondly"
@@ -203,7 +203,7 @@ const Thread = (props: ThreadProps) => {
           {t('startedBy')}{' '}
           <span>
             {getMsgSenderNickname({
-              chatType: 'groupChat',
+              conversationType: 'groupChat',
               to: threadStore.currentThread.info?.parentId || '',
               from: threadStore.currentThread.info?.owner || '',
             } as any)}
@@ -238,7 +238,7 @@ const Thread = (props: ThreadProps) => {
   };
 
   const [conversation, setConversation] = useState<CurrentConversation>({
-    chatType: 'groupChat',
+    conversationType: 'groupChat',
     conversationId: '',
   });
 
@@ -256,27 +256,27 @@ const Thread = (props: ThreadProps) => {
       const options = {
         name: threadName?.replace(/(^\s*)|(\s*$)/g, '') || (t('aThread') as string),
         // @ts-ignore
-        messageId: originalMessage.mid || originalMessage.id,
+        messageId: originalMessage.msgServerId || originalMessage.msgLocalId,
         parentId: originalMessage.to,
       };
       return new Promise((resolve, reject) => {
-        rootStore.client
+        rootStore.client.chatThreadManager
           .createChatThread(options)
           .then(res => {
             setConversation({
-              chatType: 'groupChat',
-              conversationId: res.data?.chatThreadId || '',
+              conversationType: 'groupChat',
+              conversationId: res.chatThreadId || '',
             });
             rootStore.threadStore.setCurrentThread({
               ...currentThread,
-              info: { owner: rootStore.client.user } as unknown as ChatSDK.ThreadChangeInfo,
+              info: { owner: readUserId(rootStore.client) } as unknown as ChatSDK.ThreadChangeInfo,
               creating: false,
             });
             // onOpenThreadModal && onOpenThreadModal({ id: threadId })
             eventHandler.dispatchSuccess('createChatThread');
             resolve({
-              chatType: 'groupChat',
-              conversationId: res.data?.chatThreadId || '',
+              conversationType: 'groupChat',
+              conversationId: res.chatThreadId || '',
             });
           })
           .catch(err => {
@@ -286,8 +286,8 @@ const Thread = (props: ThreadProps) => {
       });
     }
     const cvs: CurrentConversation = {
-      chatType: 'groupChat',
-      conversationId: currentThread.info?.id || '',
+      conversationType: 'groupChat',
+      conversationId: currentThread.info?.chatThreadId || '',
     };
     return Promise.resolve(cvs);
   };
@@ -301,11 +301,11 @@ const Thread = (props: ThreadProps) => {
   useEffect(() => {
     const currentThread = rootStore.threadStore.currentThread;
     setConversation({
-      chatType: 'groupChat',
-      conversationId: currentThread?.info?.id || '',
+      conversationType: 'groupChat',
+      conversationId: currentThread?.info?.chatThreadId || '',
     });
     // setThreadNameValue(currentThread?.info?.name || '');
-    const myId = rootStore.client.user;
+    const myId = readUserId(rootStore.client);
     if (currentThread?.info?.parentId) {
       groups.forEach(item => {
         if (item.groupid == currentThread?.info?.parentId) {
@@ -335,7 +335,7 @@ const Thread = (props: ThreadProps) => {
       selectable: false,
       selectedMessage: [],
     });
-  }, [currentThread?.info?.id]);
+  }, [currentThread?.info?.chatThreadId]);
 
   useEffect(() => {
     if (conversation.conversationId) {
@@ -388,9 +388,9 @@ const Thread = (props: ThreadProps) => {
       okText: t('destroy'),
       cancelText: t('cancel'),
       onOk: () => {
-        rootStore.client
+        rootStore.client.chatThreadManager
           .destroyChatThread({
-            chatThreadId: threadStore.currentThread.info?.id || '',
+            chatThreadId: threadStore.currentThread.info?.chatThreadId || '',
           })
           .then(res => {
             setModalData({
@@ -417,9 +417,9 @@ const Thread = (props: ThreadProps) => {
       okText: t('leave'),
       cancelText: t('cancel'),
       onOk: () => {
-        rootStore.client
+        rootStore.client.chatThreadManager
           .leaveChatThread({
-            chatThreadId: threadStore.currentThread.info?.id || '',
+            chatThreadId: threadStore.currentThread.info?.chatThreadId || '',
           })
           .then(res => {
             setModalData({
@@ -455,9 +455,9 @@ const Thread = (props: ThreadProps) => {
       okText: t('save'),
       cancelText: t('cancel'),
       onOk: () => {
-        rootStore.client
-          .changeChatThreadName({
-            chatThreadId: threadStore.currentThread.info?.id || '',
+        rootStore.client.chatThreadManager
+          .updateChatThreadName({
+            chatThreadId: threadStore.currentThread.info?.chatThreadId || '',
             name: threadNameValue,
           })
           .then(res => {

@@ -4,7 +4,7 @@ import './style/style.scss';
 import { ConfigContext } from '../../../component/config/index';
 import { Tooltip } from '../../../component/tooltip/Tooltip';
 import Icon from '../../../component/icon';
-import { chatSDK, ChatSDK } from '../../SDK';
+import { ChatSDK } from '../../SDK';
 import { RootContext } from '../../store/rootContext';
 import { observer } from 'mobx-react-lite';
 import { useTranslation } from 'react-i18next';
@@ -94,21 +94,20 @@ let MoreAction = (props: MoreActionProps) => {
       avatar: userInfo.avatarUrl || '',
     };
 
-    const option = {
-      type: 'custom' as const,
-      customEvent,
-      customExts,
-      to: currentCVS.conversationId,
-      chatType: currentCVS.chatType,
+    const customMessage = client.chatManager.createCustomMessage({
+      conversationId: currentCVS.conversationId,
+      conversationType: currentCVS.conversationType,
+      event: customEvent,
+      params: customExts,
       isChatThread,
-    };
-    const customMessage = chatSDK.message.create(option);
+    });
 
     if (onBeforeSendMessage) {
       onBeforeSendMessage(customMessage).then(cvs => {
         if (cvs) {
+          customMessage.conversationId = cvs.conversationId;
+          customMessage.conversationType = cvs.conversationType;
           customMessage.to = cvs.conversationId;
-          (customMessage as ImageMessageType).chatType = cvs.chatType;
         }
         messageStore.sendMessage(customMessage);
       });
@@ -216,10 +215,16 @@ let MoreAction = (props: MoreActionProps) => {
   );
   const currentCVS = conversation ? conversation : messageStore.currentCVS;
   const handleImageChange: React.ChangeEventHandler<HTMLInputElement> = e => {
-    const file = chatSDK.utils.getFileUrl(e.target);
-    if (!file.filename) {
+    const data = e.target.files?.[0];
+    if (!data) {
       return false;
     }
+    const file = {
+      filename: data.name,
+      filetype: data.type,
+      data,
+      url: URL.createObjectURL(data),
+    };
     if (!currentCVS.conversationId) {
       console.warn('No specified conversation');
       return;
@@ -227,28 +232,23 @@ let MoreAction = (props: MoreActionProps) => {
     const img = new Image();
     img.src = URL.createObjectURL(e.target.files?.[0] as unknown as MediaSource);
     img.onload = () => {
-      const option = {
-        type: 'img',
-        to: currentCVS.conversationId,
-        chatType: currentCVS.chatType,
-        file: file,
-        isChatThread,
+      const imageMessage = client.chatManager.createImageMessage({
+        conversationId: currentCVS.conversationId,
+        conversationType: currentCVS.conversationType,
+        data: file.data,
+        filename: file.filename,
+        filetype: file.filetype,
         width: img.width,
         height: img.height,
-        onFileUploadComplete: data => {
-          const sendMsg = messageStore.message.byId.get(imageMessage.id) as ChatSDK.MessageBody;
-          (sendMsg as any).thumb = data.thumb;
-          (sendMsg as any).url = data.url;
-          messageStore.modifyMessage(imageMessage.id, sendMsg);
-        },
         isGif: file.filename.endsWith('.gif'),
-      } as ChatSDK.CreateImgMsgParameters;
-      const imageMessage = chatSDK.message.create(option);
+        isChatThread,
+      });
       if (onBeforeSendMessage) {
         onBeforeSendMessage(imageMessage).then(cvs => {
           if (cvs) {
+            imageMessage.conversationId = cvs.conversationId;
+            imageMessage.conversationType = cvs.conversationType;
             imageMessage.to = cvs.conversationId;
-            (imageMessage as ImageMessageType).chatType = cvs.chatType;
           }
 
           messageStore.sendMessage(imageMessage);
@@ -267,37 +267,48 @@ let MoreAction = (props: MoreActionProps) => {
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>, type: 'file' | 'video') => {
-    const file = chatSDK.utils.getFileUrl(e.target);
-    if (!file.filename) {
+    const data = e.target.files?.[0];
+    if (!data) {
       return false;
     }
+    const file = {
+      filename: data.name,
+      filetype: data.type,
+      data,
+      url: URL.createObjectURL(data),
+    };
     if (!currentCVS.conversationId) {
       console.warn('No specified conversation');
       return;
     }
 
-    const option = {
-      type: type,
-      to: currentCVS.conversationId,
-      chatType: currentCVS.chatType,
-      file: file,
-      filename: file.filename,
-      file_length: file.data.size,
-      url: file.url,
-      isChatThread,
-      onFileUploadComplete(data) {
-        if (type === 'video') {
-          (fileMessage as ChatSDK.VideoMsgBody).thumb = data.thumb;
-        }
-      },
-    } as ChatSDK.CreateFileMsgParameters;
-    const fileMessage = chatSDK.message.create(option);
+    const fileMessage =
+      type === 'video'
+        ? client.chatManager.createVideoMessage({
+            conversationId: currentCVS.conversationId,
+            conversationType: currentCVS.conversationType,
+            data: file.data,
+            filename: file.filename,
+            filetype: file.filetype,
+            duration: 0,
+            isChatThread,
+          })
+        : client.chatManager.createFileMessage({
+            conversationId: currentCVS.conversationId,
+            conversationType: currentCVS.conversationType,
+            data: file.data,
+            filename: file.filename,
+            filetype: file.filetype,
+            fileLength: file.data.size,
+            isChatThread,
+          });
 
     if (onBeforeSendMessage) {
       onBeforeSendMessage(fileMessage).then(cvs => {
         if (cvs) {
+          fileMessage.conversationId = cvs.conversationId;
+          fileMessage.conversationType = cvs.conversationType;
           fileMessage.to = cvs.conversationId;
-          (fileMessage as FileMessageType).chatType = cvs.chatType;
         }
 
         messageStore.sendMessage(fileMessage);

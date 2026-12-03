@@ -7,7 +7,7 @@ import React, {
   useImperativeHandle,
   useCallback,
 } from 'react';
-import { chatSDK, ChatSDK } from '../../SDK';
+import { ChatSDK } from '../../SDK';
 import classNames from 'classnames';
 import { ConfigContext } from '../../../component/config/index';
 import { convertToMessage } from './util';
@@ -92,7 +92,7 @@ const Textarea = forwardRef<ForwardRefProps, TextareaProps>((props, ref) => {
     }
   }, [conversation?.conversationId, currentCVS]);
 
-  const canAtUser = enabledMention && usedCvs.chatType === 'groupChat';
+  const canAtUser = enabledMention && usedCvs.conversationType === 'groupChat';
 
   const handleKeyUp = useCallback(() => {
     if (!canAtUser) return;
@@ -146,7 +146,7 @@ const Textarea = forwardRef<ForwardRefProps, TextareaProps>((props, ref) => {
     const str = convertToMessage(value, false).trim();
     setTextValue(str);
     onChange?.(str);
-    if (usedCvs.chatType == 'singleChat' && !isTyping && enabledTyping) {
+    if (usedCvs.conversationType == 'singleChat' && !isTyping && enabledTyping) {
       setIsTyping(true);
       messageStore.sendTypingCmd(usedCvs);
       setTimeout(() => {
@@ -164,7 +164,7 @@ const Textarea = forwardRef<ForwardRefProps, TextareaProps>((props, ref) => {
     setTextValue('');
     onChange?.('');
 
-    if (usedCvs.chatType == 'singleChat' && usedCvs.conversationId.includes('chatbot_')) {
+    if (usedCvs.conversationType == 'singleChat' && usedCvs.conversationId.includes('chatbot_')) {
       const visibleOut = rootStore.messageStore.typing[usedCvs.conversationId];
       if (visibleOut) {
         messageStore.setTyping(usedCvs, false);
@@ -195,21 +195,21 @@ const Textarea = forwardRef<ForwardRefProps, TextareaProps>((props, ref) => {
     });
     if (atUserIds.includes(AT_ALL)) isAtAll = true;
 
-    const message = chatSDK.message.create({
-      to: usedCvs.conversationId,
-      chatType: usedCvs.chatType,
-      type: 'txt',
-      msg: textValue,
+    const message = rootStore.client.chatManager.createTextMessage({
+      conversationId: usedCvs.conversationId,
+      conversationType: usedCvs.conversationType,
+      content: textValue,
       isChatThread,
       ext: {
         em_at_list: isAtAll ? AT_ALL : atUserIds,
       },
-    }) as ChatSDK.TextMsgBody;
+    });
     if (onBeforeSendMessage) {
       onBeforeSendMessage(message).then(cvs => {
         if (cvs) {
+          message.conversationId = cvs.conversationId;
+          message.conversationType = cvs.conversationType;
           message.to = cvs.conversationId;
-          message.chatType = cvs.chatType;
         }
 
         _sendMessage(message);

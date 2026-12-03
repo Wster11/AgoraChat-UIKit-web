@@ -3,7 +3,7 @@ import classNames from 'classnames';
 import { ConfigContext } from '../../component/config/index';
 import Icon from '../../component/icon';
 import './style/style.scss';
-import { ChatSDK } from '../SDK';
+import { ChatSDK, readUserId } from '../SDK';
 import rootStore from '../store/index';
 import { useTranslation } from 'react-i18next';
 import { renderTxt } from '../textMessage/TextMessage';
@@ -74,7 +74,7 @@ const RepliedMsg = (props: RepliedMsgProps) => {
   // 找到被引用的消息
   const cvsId = getCvsIdFromMessage(message);
   // @ts-ignore
-  const messages = rootStore.messageStore.message[message.chatType]?.[cvsId] || [];
+  const messages = rootStore.messageStore.message[message.conversationType]?.[cvsId] || [];
 
   useEffect(() => {
     if (msgType.includes(message.type)) {
@@ -88,7 +88,7 @@ const RepliedMsg = (props: RepliedMsgProps) => {
       // const messages = rootStore.messageStore.currentCvsMsgs;
       const findMsgs = messages.filter(msg => {
         // @ts-ignore
-        return msg.mid === msgQuote.msgID || msg.id === msgQuote.msgID;
+        return msg.msgServerId === msgQuote.msgID || msg.msgLocalId === msgQuote.msgID;
       }) as ChatSDK.MessageBody[];
 
       if (findMsgs.length > 0) {
@@ -138,7 +138,7 @@ const RepliedMsg = (props: RepliedMsgProps) => {
       return (content = <div className={`${prefixCls}-content-text-not`}>{msg}</div>);
     }
     switch (msgQuote?.msgType) {
-      case 'txt':
+      case 'text':
         content = (
           <div className={`${prefixCls}-content-text`}>
             {renderTxt(msgQuote.msgPreview, '' as unknown as false)}
@@ -155,11 +155,12 @@ const RepliedMsg = (props: RepliedMsgProps) => {
             }}
           >
             <Icon type="DOC" color="#75828A" width={20} height={20}></Icon>
-            <span>Attachment:</span> {(repliedMsg as ChatSDK.FileMsgBody).filename}
+            <span>Attachment:</span>{' '}
+            {(repliedMsg as { body?: { filename?: string } }).body?.filename}
           </div>
         );
         break;
-      case 'audio':
+      case 'voice':
         // content = (
         //   <div className={`${prefixCls}-content-text`}>
         //     <Icon type="WAVE3" color="#75828A" width={20} height={20}></Icon>
@@ -168,7 +169,7 @@ const RepliedMsg = (props: RepliedMsgProps) => {
         //   </div>
         // );
         (() => {
-          const bySelf = rootStore.client.user == message.from;
+          const bySelf = readUserId(rootStore.client) == message.from;
           const msg = { ...repliedMsg, bySelf: bySelf };
           content = (
             <AudioMessage
@@ -182,7 +183,7 @@ const RepliedMsg = (props: RepliedMsgProps) => {
         })();
 
         break;
-      case 'img':
+      case 'image':
         content = (
           <div className={`${prefixCls}-content-text`}>
             <div className={`${prefixCls}-summary-desc-img`}>
@@ -192,14 +193,29 @@ const RepliedMsg = (props: RepliedMsgProps) => {
                 }}
                 height={75}
                 src={
-                  (repliedMsg as ChatSDK.ImgMsgBody).thumb || (repliedMsg as ChatSDK.ImgMsgBody).url
+                  (
+                    repliedMsg as {
+                      body?: {
+                        thumbnailUrl?: string;
+                        localUrl?: string;
+                        originalImageUrl?: string;
+                      };
+                    }
+                  ).body?.thumbnailUrl ||
+                  (repliedMsg as { body?: { localUrl?: string } }).body?.localUrl ||
+                  (repliedMsg as { body?: { originalImageUrl?: string } }).body?.originalImageUrl
                 }
                 crossOrigin="anonymous"
               ></img>
             </div>
             <ImagePreview
               visible={imgPreviewVisible}
-              previewImageUrl={(repliedMsg as ChatSDK.ImgMsgBody).url as string}
+              previewImageUrl={
+                (repliedMsg as { body?: { originalImageUrl?: string; localUrl?: string } }).body
+                  ?.originalImageUrl ||
+                (repliedMsg as { body?: { localUrl?: string } }).body?.localUrl ||
+                ''
+              }
               onCancel={() => {
                 setImgVisible(false);
               }}
@@ -216,10 +232,7 @@ const RepliedMsg = (props: RepliedMsgProps) => {
                   setImgVisible(true);
                 }}
                 height={75}
-                src={
-                  (repliedMsg as ChatSDK.VideoMsgBody).url ||
-                  (repliedMsg as ChatSDK.VideoMsgBody).file.url
-                }
+                src={(repliedMsg as { body?: { url?: string } }).body?.url}
               ></video>
             </div>
           </div>
@@ -242,7 +255,7 @@ const RepliedMsg = (props: RepliedMsgProps) => {
           ></CombinedMessage>
         );
         break;
-      case 'loc':
+      case 'location':
         content = (
           //@ts-ignore
           <RecalledMessage
@@ -253,11 +266,12 @@ const RepliedMsg = (props: RepliedMsgProps) => {
         );
         break;
       case 'custom':
-        if ((repliedMsg as ChatSDK.CustomMsgBody).customEvent === 'userCard') {
+        if ((repliedMsg as { body?: { event?: string } }).body?.event === 'userCard') {
           content = (
             <div className={`${prefixCls}-content-text`}>
               <Icon type="PERSON_SINGLE_FILL" color="#75828A" width={20} height={20}></Icon>
-              <span>Contact:</span> {(repliedMsg as ChatSDK.CustomMsgBody).customExts?.nickname}
+              <span>Contact:</span>{' '}
+              {(repliedMsg as { body?: { params?: { nickname?: string } } }).body?.params?.nickname}
             </div>
           );
         }
@@ -284,7 +298,7 @@ const RepliedMsg = (props: RepliedMsgProps) => {
       anchorElement?.classList.remove('reply-message-twinkle');
     }, 1500);
   };
-  const myUserId = rootStore.client.user;
+  const myUserId = readUserId(rootStore.client);
   const from =
     message.from === myUserId ? t('you') : getMsgSenderNickname(message as BaseMessageType);
 
@@ -318,7 +332,7 @@ const RepliedMsg = (props: RepliedMsgProps) => {
         <div
           className={`${prefixCls}-content`}
           style={{
-            width: repliedMsg?.type == 'audio' ? `calc(${repliedMsg.length || 0}% + 48px)` : 'auto',
+            width: repliedMsg?.type == 'voice' ? `calc(${repliedMsg.length || 0}% + 48px)` : 'auto',
           }}
           onClick={scrollToMsg}
         >

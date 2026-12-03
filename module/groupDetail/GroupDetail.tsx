@@ -1,3 +1,4 @@
+import { readUserId } from '../SDK';
 import React, {
   FC,
   useEffect,
@@ -33,7 +34,7 @@ export interface GroupDetailProps {
   className?: string;
   style?: React.CSSProperties;
   conversation: {
-    chatType: 'groupChat';
+    conversationType: 'groupChat';
     conversationId: string;
   };
   onUserIdCopied?: (id: string) => void;
@@ -87,7 +88,7 @@ const GroupDetail: FC<GroupDetailProps> = (props: GroupDetailProps) => {
 
   useEffect(() => {
     if (!conversation.conversationId) return;
-    if (conversation.chatType === 'groupChat') {
+    if (conversation.conversationType === 'groupChat') {
       rootStore.addressStore.getGroupInfo(conversation.conversationId);
     }
 
@@ -95,16 +96,16 @@ const GroupDetail: FC<GroupDetailProps> = (props: GroupDetailProps) => {
     addressStore.getSilentModeForConversations([
       {
         conversationId: conversation.conversationId,
-        chatType: conversation.chatType,
+        conversationType: conversation.conversationType,
       },
     ]);
   }, [conversation]);
 
   const infoData = groupData?.info;
   const owner = infoData?.owner;
-  const isOwner = owner == rootStore.client.user;
+  const isOwner = owner == readUserId(rootStore.client);
   const groupMembers = groupData?.members;
-  const myInfo = groupMembers?.filter(item => item.userId === rootStore.client.user)[0];
+  const myInfo = groupMembers?.filter(item => item.userId === readUserId(rootStore.client))[0];
   const avatarUrl = groupData?.avatarUrl;
   const handleCopy = () => {
     const textArea = document.createElement('textarea');
@@ -135,7 +136,7 @@ const GroupDetail: FC<GroupDetailProps> = (props: GroupDetailProps) => {
   const editNicknameInGroup = () => {
     rootStore.addressStore.setGroupMemberAttributesAsync(
       conversation.conversationId,
-      rootStore.client.user,
+      readUserId(rootStore.client),
       {
         nickName: nicknameInGroup,
       },
@@ -149,7 +150,7 @@ const GroupDetail: FC<GroupDetailProps> = (props: GroupDetailProps) => {
     rootStore.addressStore.setSilentModeForConversation(
       {
         conversationId: conversation.conversationId,
-        chatType: conversation.chatType,
+        conversationType: conversation.conversationType,
       },
       result,
     );
@@ -496,7 +497,7 @@ const GroupDetail: FC<GroupDetailProps> = (props: GroupDetailProps) => {
             memberVisible.type == 'transferOwner'
               ? [
                   {
-                    userId: rootStore.client.user,
+                    userId: readUserId(rootStore.client),
                   },
                 ]
               : []

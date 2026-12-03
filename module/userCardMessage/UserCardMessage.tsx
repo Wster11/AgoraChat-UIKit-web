@@ -11,7 +11,7 @@ import Icon from '../../component/icon';
 import rootStore from '../store/index';
 import { getCvsIdFromMessage } from '../utils';
 import { observer } from 'mobx-react-lite';
-import { ChatSDK } from 'module/SDK';
+import { ChatSDK, readUserId } from 'module/SDK';
 import { RootContext } from '../store/rootContext';
 import Button from '../../component/button';
 import { useTranslation } from 'react-i18next';
@@ -48,17 +48,17 @@ let UserCardMessage = (props: UserCardMessageProps) => {
   const { getPrefixCls } = React.useContext(ConfigContext);
   const prefixCls = getPrefixCls('message-card', prefix);
   const { t } = useTranslation();
-  const userInfo = message.customExts;
+  const userInfo = message.body.params;
   const { nickname, uid: userId, avatar } = userInfo;
   const { pinMessage } = usePinnedMessage({
     conversation: {
       conversationId: getCvsIdFromMessage(message),
-      conversationType: message.chatType,
+      conversationType: message.conversationType,
     },
   });
 
   if (typeof bySelf == 'undefined') {
-    bySelf = from === rootStore.client.context.userId;
+    bySelf = from === readUserId(rootStore.client);
   }
   let type = props.type;
   if (!type) {
@@ -81,27 +81,27 @@ let UserCardMessage = (props: UserCardMessageProps) => {
 
     rootStore.messageStore.deleteMessage(
       {
-        chatType: message.chatType,
+        conversationType: message.conversationType,
         conversationId: conversationId,
       },
       // @ts-ignore
-      message.mid || message.id,
+      message.msgServerId || message.msgLocalId,
     );
   };
   const handlePinMessage = () => {
     //@ts-ignore
-    pinMessage(message.mid || message.id);
+    pinMessage(message.msgServerId || message.msgLocalId);
   };
   const handleClickEmoji = (emojiString: string) => {
     const conversationId = getCvsIdFromMessage(message);
 
     rootStore.messageStore.addReaction(
       {
-        chatType: message.chatType,
+        conversationType: message.conversationType,
         conversationId: conversationId,
       },
       // @ts-ignore
-      message.mid || message.id,
+      message.msgServerId || message.msgLocalId,
       emojiString,
     );
   };
@@ -109,11 +109,11 @@ let UserCardMessage = (props: UserCardMessageProps) => {
     const conversationId = getCvsIdFromMessage(message);
     rootStore.messageStore.deleteReaction(
       {
-        chatType: message.chatType,
+        conversationType: message.conversationType,
         conversationId: conversationId,
       },
       // @ts-ignore
-      message.mid || message.id,
+      message.msgServerId || message.msgLocalId,
       emojiString,
     );
   };
@@ -124,22 +124,22 @@ let UserCardMessage = (props: UserCardMessageProps) => {
         if (item.count > 3 && item.userList.length <= 3) {
           rootStore.messageStore.getReactionUserList(
             {
-              chatType: message.chatType,
+              conversationType: message.conversationType,
               conversationId: conversationId,
             },
             // @ts-ignore
-            message.mid || message.id,
+            message.msgServerId || message.msgLocalId,
             emojiString,
           );
         }
 
         if (item.isAddedBySelf) {
-          const index = item.userList.indexOf(rootStore.client.user);
+          const index = item.userList.indexOf(readUserId(rootStore.client));
           if (index > -1) {
             const findItem = item.userList.splice(index, 1)[0];
             item.userList.unshift(findItem);
           } else {
-            item.userList.unshift(rootStore.client.user);
+            item.userList.unshift(readUserId(rootStore.client));
           }
         }
       }
@@ -149,11 +149,11 @@ let UserCardMessage = (props: UserCardMessageProps) => {
     const conversationId = getCvsIdFromMessage(message);
     rootStore.messageStore.recallMessage(
       {
-        chatType: message.chatType,
+        conversationType: message.conversationType,
         conversationId: conversationId,
       },
       // @ts-ignore
-      message.mid || message.id,
+      message.msgServerId || message.msgLocalId,
       message.isChatThread,
       true,
     );
@@ -162,14 +162,14 @@ let UserCardMessage = (props: UserCardMessageProps) => {
   const handleSelectMessage = () => {
     const conversationId = getCvsIdFromMessage(message);
     const selectable =
-      rootStore.messageStore.selectedMessage[message.chatType as 'singleChat' | 'groupChat'][
-        conversationId
-      ]?.selectable;
+      rootStore.messageStore.selectedMessage[
+        message.conversationType as 'singleChat' | 'groupChat'
+      ][conversationId]?.selectable;
     if (selectable) return; // has shown checkbox
 
     rootStore.messageStore.setSelectedMessage(
       {
-        chatType: message.chatType,
+        conversationType: message.conversationType,
         conversationId: conversationId,
       },
       {
@@ -184,15 +184,15 @@ let UserCardMessage = (props: UserCardMessageProps) => {
 
   const conversationId = getCvsIdFromMessage(message);
   const select =
-    rootStore.messageStore.selectedMessage[message.chatType as 'singleChat' | 'groupChat'][
+    rootStore.messageStore.selectedMessage[message.conversationType as 'singleChat' | 'groupChat'][
       conversationId
     ]?.selectable;
 
   const handleMsgCheckChange = (checked: boolean) => {
     const checkedMessages =
-      rootStore.messageStore.selectedMessage[message.chatType as 'singleChat' | 'groupChat'][
-        conversationId
-      ]?.selectedMessage;
+      rootStore.messageStore.selectedMessage[
+        message.conversationType as 'singleChat' | 'groupChat'
+      ][conversationId]?.selectedMessage;
 
     let changedList = checkedMessages;
     if (checked) {
@@ -200,12 +200,12 @@ let UserCardMessage = (props: UserCardMessageProps) => {
     } else {
       changedList = checkedMessages.filter(item => {
         // @ts-ignore
-        return !(item.id == message.id || item.mid == message.id);
+        return !(item.msgLocalId == message.msgLocalId || item.msgServerId == message.msgServerId);
       });
     }
     rootStore.messageStore.setSelectedMessage(
       {
-        chatType: message.chatType,
+        conversationType: message.conversationType,
         conversationId: conversationId,
       },
       {
@@ -225,14 +225,14 @@ let UserCardMessage = (props: UserCardMessageProps) => {
   // @ts-ignore
   const _thread =
     // @ts-ignore
-    message.chatType == 'groupChat' &&
+    message.conversationType == 'groupChat' &&
     thread &&
     // @ts-ignore
     !message.chatThread &&
     !message.isChatThread;
 
   const handleClickThreadTitle = () => {
-    rootStore.threadStore.joinChatThread(message.chatThreadOverview?.id || '');
+    rootStore.threadStore.joinChatThread(message.chatThreadOverview?.chatThreadId || '');
     rootStore.threadStore.setCurrentThread({
       visible: true,
       creating: false,
@@ -241,7 +241,7 @@ let UserCardMessage = (props: UserCardMessageProps) => {
     });
     rootStore.threadStore.setThreadVisible(true);
 
-    rootStore.threadStore.getChatThreadDetail(message?.chatThreadOverview?.id || '');
+    rootStore.threadStore.getChatThreadDetail(message?.chatThreadOverview?.chatThreadId || '');
   };
   const handleCopy = () => {
     const textArea = document.createElement('textarea');
@@ -266,23 +266,29 @@ let UserCardMessage = (props: UserCardMessageProps) => {
   // start message
   const handleClickMessage = () => {
     conversationStore.addConversation({
-      chatType: 'singleChat',
+      conversationType: 'singleChat',
       conversationId: userId,
-      name: nickname,
+      conversationName: nickname,
       lastMessage: {
-        time: Date.now(),
-        type: 'txt',
-        msg: '',
-        id: '',
-        chatType: 'singleChat',
+        msgLocalId: '',
+        msgServerId: '',
+        from: '',
         to: userId,
+        sender: { userId: '' },
+        conversationId: userId,
+        conversationType: 'singleChat',
+        type: 'text',
+        sendStatus: 'sent',
+        ext: {},
+        timestamp: Date.now(),
+        body: { content: '' },
       },
       unreadCount: 0,
     });
     conversationStore.setCurrentCvs({
-      chatType: 'singleChat',
+      conversationType: 'singleChat',
       conversationId: userId,
-      name: nickname,
+      conversationName: nickname,
     });
 
     setModalVisible(false);
@@ -294,8 +300,8 @@ let UserCardMessage = (props: UserCardMessageProps) => {
   return (
     <div>
       <BaseMessage
-        time={message.time}
-        id={message.id}
+        time={message.timestamp}
+        id={message.msgLocalId}
         className={bubbleClass}
         message={message}
         bubbleType={type}
@@ -371,7 +377,7 @@ let UserCardMessage = (props: UserCardMessageProps) => {
               <Icon type="BUBBLE_FILL" width={24} height={24}></Icon>
               {t('message')}
             </Button>
-          ) : userId == rootStore.client.user ? null : (
+          ) : userId == readUserId(rootStore.client) ? null : (
             <Button
               type="primary"
               className={`${prefixCls}-content-btn`}

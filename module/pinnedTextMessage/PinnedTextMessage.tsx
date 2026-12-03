@@ -8,7 +8,7 @@ import Button from '../../component/button';
 import './style/style.scss';
 import Avatar from '../../component/avatar';
 import { useTranslation } from 'react-i18next';
-import { ChatSDK } from '../SDK';
+import { ChatSDK, readUserId } from '../SDK';
 import { usePinnedMessage } from '../hooks/usePinnedMessage';
 export interface PinnedTextMessageProps {
   className?: string;
@@ -80,7 +80,7 @@ const PinnedTextMessage = (props: PinnedTextMessageProps) => {
 
   const handleUnpinMessage = () => {
     // @ts-ignore
-    unpinMessage(props.message.message.mid || props.message.message.id);
+    unpinMessage(props.message.message.msgServerId || props.message.message.msgLocalId);
     clearPinnedMessages();
   };
 
@@ -101,7 +101,7 @@ const PinnedTextMessage = (props: PinnedTextMessageProps) => {
           </Avatar>
           <div className={`${prefixCls}-text-name`}>{userInfo.nickname}</div>
         </div>
-        <div>{pinedMsg.msg}</div>
+        <div>{(pinedMsg as { body?: { content?: string } }).body?.content}</div>
         {
           //超出后显示省略号
           isEllipsis && <span className={`${prefixCls}-ellipsis`}>...</span>
@@ -120,7 +120,7 @@ const PinnedTextMessage = (props: PinnedTextMessageProps) => {
           trigger="click"
           placement="bottomRight"
         >
-          {props.message.operatorId === rootStore.client.user && (
+          {props.message.operatorId === readUserId(rootStore.client) && (
             <Icon type="ELLIPSIS" width={16} height={16} className={`${prefixCls}-button`} />
           )}
         </Tooltip>

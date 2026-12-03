@@ -10,7 +10,7 @@ import Modal from '../../component/modal';
 import rootStore from '../store/index';
 import { getCvsIdFromMessage } from '../utils';
 import { observer } from 'mobx-react-lite';
-import { ChatSDK } from 'module/SDK';
+import { ChatSDK, readUserId } from 'module/SDK';
 import { RootContext } from '../store/rootContext';
 import defaultImg from '../assets/img_xmark.png';
 import { usePinnedMessage } from '../hooks/usePinnedMessage';
@@ -53,7 +53,7 @@ const ImageMessage = (props: ImageMessageProps) => {
   const { pinMessage } = usePinnedMessage({
     conversation: {
       conversationId: conversationId,
-      conversationType: message.chatType,
+      conversationType: message.conversationType,
     },
   });
   let bubbleShape = shape;
@@ -70,7 +70,7 @@ const ImageMessage = (props: ImageMessageProps) => {
   );
 
   const [previewImageUrl, setPreviewImageUrl] = useState(
-    message.url || message?.file?.url || message.thumb,
+    message.body.localUrl || message.body.originalImageUrl || message.body.thumbnailUrl,
   );
   const [previewVisible, setPreviewVisible] = useState(false);
 
@@ -121,8 +121,8 @@ const ImageMessage = (props: ImageMessageProps) => {
     onClickImage?.(url);
   };
   const renderImgUrl = bySelf
-    ? message.url || message?.file?.url
-    : (message.thumb as string) || message.url;
+    ? message.body.localUrl || message.body.originalImageUrl
+    : message.body.thumbnailUrl || message.body.originalImageUrl || message.body.localUrl;
 
   const [imgUrl, setImgUrl] = useState(renderImgUrl);
   // const img = useRef(
@@ -139,7 +139,7 @@ const ImageMessage = (props: ImageMessageProps) => {
   //   />,
   // );
   if (typeof bySelf == 'undefined') {
-    bySelf = message.from === rootStore.client.context.userId;
+    bySelf = message.from === readUserId(rootStore.client);
   }
 
   const handleReplyMsg = () => {
@@ -150,17 +150,17 @@ const ImageMessage = (props: ImageMessageProps) => {
     const conversationId = getCvsIdFromMessage(message);
     rootStore.messageStore.deleteMessage(
       {
-        chatType: message.chatType,
+        conversationType: message.conversationType,
         conversationId: conversationId,
       },
       // @ts-ignore
-      message.mid || message.id,
+      message.msgServerId || message.msgLocalId,
     );
   };
 
   const handlePinMessage = () => {
     //@ts-ignore
-    pinMessage(message.mid || message.id);
+    pinMessage(message.msgServerId || message.msgLocalId);
   };
 
   const handleClickEmoji = (emojiString: string) => {
@@ -168,11 +168,11 @@ const ImageMessage = (props: ImageMessageProps) => {
 
     rootStore.messageStore.addReaction(
       {
-        chatType: message.chatType,
+        conversationType: message.conversationType,
         conversationId: conversationId,
       },
       // @ts-ignore
-      message.mid || message.id,
+      message.msgServerId || message.msgLocalId,
       emojiString,
     );
   };
@@ -181,11 +181,11 @@ const ImageMessage = (props: ImageMessageProps) => {
     const conversationId = getCvsIdFromMessage(message);
     rootStore.messageStore.deleteReaction(
       {
-        chatType: message.chatType,
+        conversationType: message.conversationType,
         conversationId: conversationId,
       },
       // @ts-ignore
-      message.mid || message.id,
+      message.msgServerId || message.msgLocalId,
       emojiString,
     );
   };
@@ -197,22 +197,22 @@ const ImageMessage = (props: ImageMessageProps) => {
         if (item.count > 3 && item.userList.length <= 3) {
           rootStore.messageStore.getReactionUserList(
             {
-              chatType: message.chatType,
+              conversationType: message.conversationType,
               conversationId: conversationId,
             },
             // @ts-ignore
-            textMessage.mid || textMessage.id,
+            textMessage.msgServerId || textMessage.msgLocalId,
             emojiString,
           );
         }
 
         if (item.isAddedBySelf) {
-          const index = item.userList.indexOf(rootStore.client.user);
+          const index = item.userList.indexOf(readUserId(rootStore.client));
           if (index > -1) {
             const findItem = item.userList.splice(index, 1)[0];
             item.userList.unshift(findItem);
           } else {
-            item.userList.unshift(rootStore.client.user);
+            item.userList.unshift(readUserId(rootStore.client));
           }
         }
       }
@@ -223,11 +223,11 @@ const ImageMessage = (props: ImageMessageProps) => {
     const conversationId = getCvsIdFromMessage(message);
     rootStore.messageStore.recallMessage(
       {
-        chatType: message.chatType,
+        conversationType: message.conversationType,
         conversationId: conversationId,
       },
       // @ts-ignore
-      message.mid || message.id,
+      message.msgServerId || message.msgLocalId,
       message.isChatThread,
       true,
     );
@@ -235,14 +235,14 @@ const ImageMessage = (props: ImageMessageProps) => {
 
   const handleSelectMessage = () => {
     const selectable =
-      rootStore.messageStore.selectedMessage[message.chatType as 'singleChat' | 'groupChat'][
-        conversationId
-      ]?.selectable;
+      rootStore.messageStore.selectedMessage[
+        message.conversationType as 'singleChat' | 'groupChat'
+      ][conversationId]?.selectable;
     if (selectable) return; // has shown checkbox
 
     rootStore.messageStore.setSelectedMessage(
       {
-        chatType: message.chatType,
+        conversationType: message.conversationType,
         conversationId: conversationId,
       },
       {
@@ -257,15 +257,15 @@ const ImageMessage = (props: ImageMessageProps) => {
   };
 
   const select =
-    rootStore.messageStore.selectedMessage[message.chatType as 'singleChat' | 'groupChat'][
+    rootStore.messageStore.selectedMessage[message.conversationType as 'singleChat' | 'groupChat'][
       conversationId
     ]?.selectable;
 
   const handleMsgCheckChange = (checked: boolean) => {
     const checkedMessages =
-      rootStore.messageStore.selectedMessage[message.chatType as 'singleChat' | 'groupChat'][
-        conversationId
-      ]?.selectedMessage;
+      rootStore.messageStore.selectedMessage[
+        message.conversationType as 'singleChat' | 'groupChat'
+      ][conversationId]?.selectedMessage;
 
     let changedList = checkedMessages;
     if (checked) {
@@ -273,12 +273,12 @@ const ImageMessage = (props: ImageMessageProps) => {
     } else {
       changedList = checkedMessages.filter(item => {
         // @ts-ignore
-        return !(item.id == message.id || item.mid == message.id);
+        return !(item.msgLocalId == message.msgLocalId || item.msgServerId == message.msgServerId);
       });
     }
     rootStore.messageStore.setSelectedMessage(
       {
-        chatType: message.chatType,
+        conversationType: message.conversationType,
         conversationId: conversationId,
       },
       {
@@ -291,7 +291,7 @@ const ImageMessage = (props: ImageMessageProps) => {
   // @ts-ignore
   const _thread =
     // @ts-ignore
-    message.chatType == 'groupChat' &&
+    message.conversationType == 'groupChat' &&
     thread &&
     // @ts-ignore
     !message.chatThread &&
@@ -309,7 +309,7 @@ const ImageMessage = (props: ImageMessageProps) => {
 
   // join the thread
   const handleClickThreadTitle = () => {
-    rootStore.threadStore.joinChatThread(message.chatThreadOverview?.id || '');
+    rootStore.threadStore.joinChatThread(message.chatThreadOverview?.chatThreadId || '');
     rootStore.threadStore.setCurrentThread({
       visible: true,
       creating: false,
@@ -318,7 +318,7 @@ const ImageMessage = (props: ImageMessageProps) => {
     });
     rootStore.threadStore.setThreadVisible(true);
 
-    rootStore.threadStore.getChatThreadDetail(message?.chatThreadOverview?.id || '');
+    rootStore.threadStore.getChatThreadDetail(message?.chatThreadOverview?.chatThreadId || '');
   };
   if (!type) {
     type = bySelf ? 'primary' : 'secondly';
@@ -326,17 +326,17 @@ const ImageMessage = (props: ImageMessageProps) => {
 
   // const classSting = classNames('message-image-content', className);
   const imgRef = useRef<HTMLImageElement>(null);
-  let msgHeight = message.height;
-  if (message.width && message.height && message.width > 300) {
-    msgHeight = (message.height * 300) / message.width;
+  let msgHeight = message.body?.height;
+  if (message.body?.width && message.body?.height && message.body.width > 300) {
+    msgHeight = (message.body.height * 300) / message.body.width;
   }
   return (
     <div>
       <BaseMessage
-        id={message.id}
+        id={message.msgLocalId}
         className={bubbleClass}
         message={message}
-        time={message.time}
+        time={message.timestamp}
         bubbleType={type}
         direction={bySelf ? 'rtl' : 'ltr'}
         nickName={nickName}
@@ -369,7 +369,7 @@ const ImageMessage = (props: ImageMessageProps) => {
           {/* {img.current} */}
           <img
             ref={imgRef}
-            width={message.width == 0 ? '' : message.width}
+            width={!message.body?.width ? '' : message.body.width}
             height={msgHeight == 0 ? '' : msgHeight}
             onError={function () {
               //@ts-ignore
@@ -381,8 +381,8 @@ const ImageMessage = (props: ImageMessageProps) => {
               }
             }}
             src={imgUrl}
-            alt={message.file?.filename}
-            onClick={() => handleClickImg(message.url || renderImgUrl)}
+            alt={message.body.filename}
+            onClick={() => handleClickImg(message.body.originalImageUrl || renderImgUrl)}
             crossOrigin="anonymous"
             {...imgProps}
           />
@@ -391,7 +391,7 @@ const ImageMessage = (props: ImageMessageProps) => {
       {previewVisible && (
         <ImagePreview
           visible={previewVisible}
-          previewImageUrl={message.url}
+          previewImageUrl={message.body.originalImageUrl || message.body.localUrl}
           onCancel={() => {
             setPreviewVisible(false);
           }}

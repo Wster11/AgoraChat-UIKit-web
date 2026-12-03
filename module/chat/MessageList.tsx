@@ -22,7 +22,7 @@ import FileMessage from '../fileMessage';
 import ImageMessage, { ImagePreview } from '../imageMessage';
 import VideoMessage from '../videoMessage';
 import { RootContext } from '../store/rootContext';
-import { ChatSDK } from '../SDK';
+import { ChatSDK, messageKey, readUserId } from '../SDK';
 import { cloneElement } from '../../component/_utils/reactNode';
 import { useHistoryMessages } from '../hooks/useHistoryMsg';
 import RecalledMessage from '../recalledMessage';
@@ -34,7 +34,7 @@ import { BaseMessageProps } from '../baseMessage';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../component/icon';
 import UserCardMessage from '../userCardMessage';
-import { CustomMessageType } from 'module/types/messageType';
+import { CustomMessageType, TextMessageType } from 'module/types/messageType';
 import { NoticeMessageBody } from '../noticeMessage/NoticeMessage';
 export interface MsgListProps {
   prefix?: string;
@@ -82,7 +82,8 @@ let MessageList: FC<MsgListProps> = props => {
 
   const { loadMore, isLoading } = useHistoryMessages(currentCVS);
 
-  const messageData = messageStore.message[currentCVS.chatType]?.[currentCVS.conversationId] || [];
+  const messageData =
+    messageStore.message[currentCVS.conversationType]?.[currentCVS.conversationId] || [];
   const renderMsg = (data: { index: number; style: React.CSSProperties }) => {
     if (renderMessage) {
       const element = renderMessage(messageData[data.index]);
@@ -94,10 +95,10 @@ let MessageList: FC<MsgListProps> = props => {
       }));
       return element;
     }
-    if (messageData[data.index].type == 'audio') {
+    if (messageData[data.index].type == 'voice') {
       return (
         <AudioMessage
-          key={messageData[data.index].id}
+          key={messageKey(messageData[data.index])}
           //@ts-ignore
           audioMessage={messageData[data.index] as ChatSDK.AudioMsgBody}
           style={data.style}
@@ -106,10 +107,10 @@ let MessageList: FC<MsgListProps> = props => {
           {...messageProps}
         ></AudioMessage>
       );
-    } else if (messageData[data.index].type == 'img') {
+    } else if (messageData[data.index].type == 'image') {
       return (
         <ImageMessage
-          key={messageData[data.index].id}
+          key={messageKey(messageData[data.index])}
           //@ts-ignore
           imageMessage={messageData[data.index]}
           style={data.style}
@@ -137,7 +138,7 @@ let MessageList: FC<MsgListProps> = props => {
     } else if (messageData[data.index].type == 'file') {
       return (
         <FileMessage
-          key={messageData[data.index].id}
+          key={messageKey(messageData[data.index])}
           //@ts-ignore
           fileMessage={messageData[data.index]}
           style={data.style}
@@ -153,10 +154,10 @@ let MessageList: FC<MsgListProps> = props => {
       return (
         <NoticeMessage noticeMessage={messageData[data.index] as NoticeMessageBody}></NoticeMessage>
       );
-    } else if (messageData[data.index].type == 'txt') {
+    } else if (messageData[data.index].type == 'text') {
       return (
         <TextMessage
-          key={messageData[data.index].id}
+          key={messageKey(messageData[data.index])}
           // style={data.style}
           //@ts-ignore
           status={messageData[data.index].status}
@@ -173,7 +174,7 @@ let MessageList: FC<MsgListProps> = props => {
     } else if (messageData[data.index].type == 'combine') {
       return (
         <CombinedMessage
-          key={messageData[data.index].id}
+          key={messageKey(messageData[data.index])}
           style={data.style}
           //@ts-ignore
           status={messageData[data.index].status}
@@ -187,7 +188,7 @@ let MessageList: FC<MsgListProps> = props => {
     } else if (messageData[data.index].type == 'video') {
       return (
         <VideoMessage
-          key={messageData[data.index].id}
+          key={messageKey(messageData[data.index])}
           //@ts-ignore
           videoMessage={messageData[data.index]}
           style={data.style}
@@ -211,28 +212,28 @@ let MessageList: FC<MsgListProps> = props => {
           {...messageProps}
         ></VideoMessage>
       );
-    } else if (messageData[data.index].type == 'loc') {
+    } else if (messageData[data.index].type == 'location') {
       return (
         <RecalledMessage
-          key={messageData[data.index].id}
+          key={messageKey(messageData[data.index])}
           style={data.style}
           //@ts-ignore
           status={messageData[data.index].status}
           //@ts-ignore
           message={messageData[data.index]}
         >
-          {(messageData[data.index] as ChatSDK.TextMsgBody).msg}
+          {(messageData[data.index] as TextMessageType).body?.content}
         </RecalledMessage>
       );
     } else if (
       messageData[data.index].type == 'custom' &&
-      (messageData[data.index] as CustomMessageType).customEvent == 'userCard'
+      (messageData[data.index] as CustomMessageType).body.event == 'userCard'
     ) {
       return (
         <UserCardMessage
           renderUserProfile={renderUserProfile}
           style={data.style}
-          key={messageData[data.index].id}
+          key={messageKey(messageData[data.index])}
           thread={isThread}
           customMessage={messageData[data.index] as any}
           {...messageProps}
@@ -241,7 +242,7 @@ let MessageList: FC<MsgListProps> = props => {
     }
   };
   const lastMessage = messageData[messageData.length - 1];
-  const lastMsgId = lastMessage?.id || '';
+  const lastMsgId = lastMessage ? messageKey(lastMessage) : '';
   // 每次发消息滚动到最新的一条
   const listRef = React.useRef<List>(null);
   useEffect(() => {
@@ -251,7 +252,7 @@ let MessageList: FC<MsgListProps> = props => {
     }
     const from = (lastMessage as ChatSDK.MessageBody)?.from;
     if (lastMessage?.type != 'notice') {
-      if (messageStore.holding && from != '' && from != rootStore.client.user) {
+      if (messageStore.holding && from != '' && from != readUserId(rootStore.client)) {
         return;
       }
     }
@@ -264,7 +265,7 @@ let MessageList: FC<MsgListProps> = props => {
   useEffect(() => {
     if (!isThread) {
       (listRef?.current as any)?.scrollTo('bottom');
-      if (currentCVS && currentCVS.chatType === 'groupChat') {
+      if (currentCVS && currentCVS.conversationType === 'groupChat') {
         if (!currentCVS.conversationId) return;
         const { getGroupMemberList } = useGroupMembers(
           currentCVS.conversationId,
@@ -277,7 +278,7 @@ let MessageList: FC<MsgListProps> = props => {
     }
   }, [currentCVS]);
 
-  // const showUnreadCount = messageStore.unreadMessageCount[currentCVS.chatType]?.[
+  // const showUnreadCount = messageStore.unreadMessageCount[currentCVS.conversationType]?.[
   //   currentCVS.conversationId
   // ]?.unreadCount;
   const handleScroll = (event: Event) => {
@@ -311,7 +312,7 @@ let MessageList: FC<MsgListProps> = props => {
         onScroll={handleScroll}
         renderItem={(itemData, index) => {
           return (
-            <div key={itemData.id} className={`${classString}-msgItem`}>
+            <div key={messageKey(itemData)} className={`${classString}-msgItem`}>
               {renderMsg({ index, style: {} })}
             </div>
           );

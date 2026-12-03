@@ -12,7 +12,7 @@ import type { TextMessageType } from '../types/messageType';
 import { getLinkPreview, getPreviewFromContent } from 'link-preview-js';
 import { UrlMessage } from './UrlMessage';
 import reactStringReplace from 'react-string-replace';
-import { chatSDK, ChatSDK } from '../SDK';
+import { ChatSDK, readUserId } from '../SDK';
 import Modal from '../../component/modal';
 import { getCvsIdFromMessage, renderHtml, formatHtmlString } from '../utils';
 import { convertToMessage } from '../messageInput/textarea/util';
@@ -167,14 +167,16 @@ let TextMessage = (props: TextMessageProps) => {
     onClick,
     ...others
   } = props;
-  if (!textMessage.chatType) return null;
+  if (!textMessage.conversationType) return null;
   const { getPrefixCls } = React.useContext(ConfigContext);
   const prefixCls = getPrefixCls('message-text', customizePrefixCls);
   const { t } = useTranslation();
   const [urlData, setUrlData] = useState<any>(null);
   const [isFetching, setFetching] = useState(false);
   const conversationId = getCvsIdFromMessage(textMessage);
-  let { bySelf, time, from, msg, reactions } = textMessage;
+  let { bySelf, from, reactions, body } = textMessage;
+  const time = textMessage.timestamp;
+  const msg = body && 'content' in body ? body.content : '';
   const classString = classNames(prefixCls, className);
   const textareaRef = useRef<ForwardRefProps>(null);
   const context = React.useContext(RootContext);
@@ -185,7 +187,7 @@ let TextMessage = (props: TextMessageProps) => {
   const { pinMessage } = usePinnedMessage({
     conversation: {
       conversationId: conversationId,
-      conversationType: textMessage.chatType,
+      conversationType: textMessage.conversationType,
     },
   });
   const [text, setText] = useState<string>('');
@@ -206,7 +208,7 @@ let TextMessage = (props: TextMessageProps) => {
   const modifyPrefix = getPrefixCls('modify-textarea', customizePrefixCls);
 
   if (typeof bySelf == 'undefined') {
-    bySelf = from == rootStore.client.context?.userId;
+    bySelf = from == readUserId(rootStore.client);
   }
   const translationClass = classNames(transPrefix, {
     [`${transPrefix}-left`]: !bySelf,
@@ -252,17 +254,17 @@ let TextMessage = (props: TextMessageProps) => {
     const conversationId = getCvsIdFromMessage(textMessage);
     rootStore.messageStore.deleteMessage(
       {
-        chatType: textMessage.chatType,
+        conversationType: textMessage.conversationType,
         conversationId: conversationId,
       },
       // @ts-ignore
-      textMessage.mid || textMessage.id,
+      textMessage.msgServerId || textMessage.msgLocalId,
     );
   };
 
   const handlePinMessage = () => {
     //@ts-ignore
-    pinMessage(textMessage.mid || textMessage.id);
+    pinMessage(textMessage.msgServerId || textMessage.msgLocalId);
   };
 
   let repliedMsg: undefined | ChatSDK.MessageBody;
@@ -274,11 +276,11 @@ let TextMessage = (props: TextMessageProps) => {
     const conversationId = getCvsIdFromMessage(textMessage);
     rootStore.messageStore.addReaction(
       {
-        chatType: textMessage.chatType,
+        conversationType: textMessage.conversationType,
         conversationId: conversationId,
       },
       // @ts-ignore
-      textMessage.mid || textMessage.id,
+      textMessage.msgServerId || textMessage.msgLocalId,
       emojiString,
     );
   };
@@ -287,11 +289,11 @@ let TextMessage = (props: TextMessageProps) => {
     const conversationId = getCvsIdFromMessage(textMessage);
     rootStore.messageStore.deleteReaction(
       {
-        chatType: textMessage.chatType,
+        conversationType: textMessage.conversationType,
         conversationId: conversationId,
       },
       // @ts-ignore
-      textMessage.mid || textMessage.id,
+      textMessage.msgServerId || textMessage.msgLocalId,
       emojiString,
     );
   };
@@ -303,22 +305,22 @@ let TextMessage = (props: TextMessageProps) => {
         if (item.count > 3 && item.userList.length <= 3) {
           rootStore.messageStore.getReactionUserList(
             {
-              chatType: textMessage.chatType,
+              conversationType: textMessage.conversationType,
               conversationId: conversationId,
             },
             // @ts-ignore
-            textMessage.mid || textMessage.id,
+            textMessage.msgServerId || textMessage.msgLocalId,
             emojiString,
           );
         }
 
         if (item.isAddedBySelf) {
-          const index = item.userList.indexOf(rootStore.client.user);
+          const index = item.userList.indexOf(readUserId(rootStore.client));
           if (index > -1) {
             const findItem = item.userList.splice(index, 1)[0];
             item.userList.unshift(findItem);
           } else {
-            item.userList.unshift(rootStore.client.user);
+            item.userList.unshift(readUserId(rootStore.client));
           }
         }
       }
@@ -329,11 +331,11 @@ let TextMessage = (props: TextMessageProps) => {
     const conversationId = getCvsIdFromMessage(textMessage);
     rootStore.messageStore.recallMessage(
       {
-        chatType: textMessage.chatType,
+        conversationType: textMessage.conversationType,
         conversationId: conversationId,
       },
       // @ts-ignore
-      textMessage.mid || textMessage.id,
+      textMessage.msgServerId || textMessage.msgLocalId,
       textMessage.isChatThread,
       true,
     );
@@ -356,11 +358,11 @@ let TextMessage = (props: TextMessageProps) => {
     rootStore.messageStore
       .translateMessage(
         {
-          chatType: textMessage.chatType,
+          conversationType: textMessage.conversationType,
           conversationId: conversationId,
         },
         // @ts-ignore
-        textMessage.mid || textMessage.id,
+        textMessage.msgServerId || textMessage.msgLocalId,
         targetLng,
       )
       ?.then(() => {
@@ -375,14 +377,14 @@ let TextMessage = (props: TextMessageProps) => {
   const handleSelectMessage = () => {
     const conversationId = getCvsIdFromMessage(textMessage);
     const selectable =
-      rootStore.messageStore.selectedMessage[textMessage.chatType as 'singleChat' | 'groupChat'][
-        conversationId
-      ]?.selectable;
+      rootStore.messageStore.selectedMessage[
+        textMessage.conversationType as 'singleChat' | 'groupChat'
+      ][conversationId]?.selectable;
     if (selectable) return; // has shown checkbox
 
     rootStore.messageStore.setSelectedMessage(
       {
-        chatType: textMessage.chatType,
+        conversationType: textMessage.conversationType,
         conversationId: conversationId,
       },
       {
@@ -397,15 +399,15 @@ let TextMessage = (props: TextMessageProps) => {
   };
 
   const select =
-    rootStore.messageStore.selectedMessage[textMessage.chatType as 'singleChat' | 'groupChat'][
-      conversationId
-    ]?.selectable;
+    rootStore.messageStore.selectedMessage[
+      textMessage.conversationType as 'singleChat' | 'groupChat'
+    ][conversationId]?.selectable;
 
   const handleMsgCheckChange = (checked: boolean) => {
     const checkedMessages =
-      rootStore.messageStore.selectedMessage[textMessage.chatType as 'singleChat' | 'groupChat'][
-        conversationId
-      ]?.selectedMessage;
+      rootStore.messageStore.selectedMessage[
+        textMessage.conversationType as 'singleChat' | 'groupChat'
+      ][conversationId]?.selectedMessage;
 
     let changedList = checkedMessages;
     if (checked) {
@@ -413,12 +415,14 @@ let TextMessage = (props: TextMessageProps) => {
     } else {
       changedList = checkedMessages.filter(item => {
         // @ts-ignore
-        return !(item.id == textMessage.id || item.mid == textMessage.id);
+        return !(
+          item.msgLocalId == textMessage.msgLocalId || item.msgServerId == textMessage.msgServerId
+        );
       });
     }
     rootStore.messageStore.setSelectedMessage(
       {
-        chatType: textMessage.chatType,
+        conversationType: textMessage.conversationType,
         conversationId: conversationId,
       },
       {
@@ -442,15 +446,16 @@ let TextMessage = (props: TextMessageProps) => {
     const msg = convertToMessage(textareaRef?.current?.divRef?.current?.innerHTML || '').trim();
     const { isChatThread, to, chatThread } = textMessage as ChatSDK.TextMsgBody;
     const isThread = !!(isChatThread || chatThread);
-    const message = chatSDK.message.create({
-      to: isThread ? to : currentCVS.conversationId,
-      chatType: currentCVS.chatType,
-      type: 'txt',
+    const message = rootStore.client.chatManager.createTextMessage({
+      conversationId: isThread ? textMessage.conversationId : currentCVS.conversationId,
+      conversationType: currentCVS.conversationType,
+      content: msg,
       isChatThread: isThread,
-      msg: msg,
-    }) as ChatSDK.TextMsgBody;
-    // @ts-ignore
-    rootStore.messageStore.modifyServerMessage(textMessage?.mid || textMessage?.id, message);
+    });
+    rootStore.messageStore.modifyServerMessage(
+      textMessage.msgServerId || textMessage.msgLocalId,
+      message,
+    );
   };
 
   useEffect(() => {
@@ -458,7 +463,7 @@ let TextMessage = (props: TextMessageProps) => {
       setTimeout(() => {
         if (textareaRef?.current?.divRef.current) {
           textareaRef.current.divRef.current.innerHTML = renderHtml(
-            formatHtmlString(textMessage.msg),
+            formatHtmlString(textMessage.body.content),
           );
         }
       }, 200);
@@ -478,13 +483,13 @@ let TextMessage = (props: TextMessageProps) => {
   // @ts-ignore
   const _thread =
     // @ts-ignore
-    textMessage.chatType == 'groupChat' &&
+    textMessage.conversationType == 'groupChat' &&
     thread &&
     // @ts-ignore
     !textMessage.chatThread &&
     !textMessage.isChatThread;
   const handleClickThreadTitle = () => {
-    rootStore.threadStore.joinChatThread(textMessage.chatThreadOverview?.id || '');
+    rootStore.threadStore.joinChatThread(textMessage.chatThreadOverview?.chatThreadId || '');
     rootStore.threadStore.setCurrentThread({
       visible: true,
       creating: false,
@@ -493,8 +498,8 @@ let TextMessage = (props: TextMessageProps) => {
     });
     rootStore.threadStore.setThreadVisible(true);
 
-    rootStore.threadStore.getChatThreadDetail(textMessage?.chatThreadOverview?.id || '');
-    onOpenThreadPanel?.(textMessage.chatThreadOverview?.id || '');
+    rootStore.threadStore.getChatThreadDetail(textMessage?.chatThreadOverview?.chatThreadId || '');
+    onOpenThreadPanel?.(textMessage.chatThreadOverview?.chatThreadId || '');
   };
   const [currentIndex, setCurrentIndex] = useState(0);
   const handleClickUrl = (e: React.MouseEvent<HTMLAnchorElement, MouseEvent>) => {
@@ -542,28 +547,35 @@ let TextMessage = (props: TextMessageProps) => {
           )}
           {
             // @ts-ignore
-            (textMessage.translations || transStatus == 'translating') && showTranslation && (
-              <div className={translationClass}>
-                <div className={`${transPrefix}-line`}></div>
-                <span className={`${transPrefix}-text`}>
-                  {
-                    // @ts-ignore
-                    renderTxt(textMessage.translations?.[0]?.text, true, handleClickUrl)
-                  }
-                </span>
-                <div className={`${transPrefix}-action`}>
-                  <Icon type="TRANSLATION" width={16} height={16}></Icon>
-                  <span>{t(`${transStatus}`)}</span>
-                  <span onClick={switchShowTranslation}>{t(`${btnText}`)}</span>
+            ((textMessage.body &&
+              'translations' in textMessage.body &&
+              textMessage.body.translations?.[targetLng]) ||
+              transStatus == 'translating') &&
+              showTranslation && (
+                <div className={translationClass}>
+                  <div className={`${transPrefix}-line`}></div>
+                  <span className={`${transPrefix}-text`}>
+                    {renderTxt(
+                      textMessage.body && 'translations' in textMessage.body
+                        ? textMessage.body.translations?.[targetLng]
+                        : '',
+                      true,
+                      handleClickUrl,
+                    )}
+                  </span>
+                  <div className={`${transPrefix}-action`}>
+                    <Icon type="TRANSLATION" width={16} height={16}></Icon>
+                    <span>{t(`${transStatus}`)}</span>
+                    <span onClick={switchShowTranslation}>{t(`${btnText}`)}</span>
+                  </div>
                 </div>
-              </div>
-            )
+              )
           }
         </div>
       ) : (
         <>
           <BaseMessage
-            id={textMessage.id}
+            id={textMessage.msgLocalId}
             direction={bySelf ? 'rtl' : 'ltr'}
             time={time}
             message={textMessage}
@@ -610,22 +622,29 @@ let TextMessage = (props: TextMessageProps) => {
               )}
               {
                 // @ts-ignore
-                (textMessage.translations || transStatus == 'translating') && showTranslation && (
-                  <div className={translationClass}>
-                    <div className={`${transPrefix}-line`}></div>
-                    <span className={`${transPrefix}-text`}>
-                      {
-                        // @ts-ignore
-                        renderTxt(textMessage.translations?.[0]?.text, true, handleClickUrl)
-                      }
-                    </span>
-                    <div className={`${transPrefix}-action`}>
-                      <Icon type="TRANSLATION" width={16} height={16}></Icon>
-                      <span>{t(`${transStatus}`)}</span>
-                      <span onClick={switchShowTranslation}>{t(`${btnText}`)}</span>
+                ((textMessage.body &&
+                  'translations' in textMessage.body &&
+                  textMessage.body.translations?.[targetLng]) ||
+                  transStatus == 'translating') &&
+                  showTranslation && (
+                    <div className={translationClass}>
+                      <div className={`${transPrefix}-line`}></div>
+                      <span className={`${transPrefix}-text`}>
+                        {renderTxt(
+                          textMessage.body && 'translations' in textMessage.body
+                            ? textMessage.body.translations?.[targetLng]
+                            : '',
+                          true,
+                          handleClickUrl,
+                        )}
+                      </span>
+                      <div className={`${transPrefix}-action`}>
+                        <Icon type="TRANSLATION" width={16} height={16}></Icon>
+                        <span>{t(`${transStatus}`)}</span>
+                        <span onClick={switchShowTranslation}>{t(`${btnText}`)}</span>
+                      </div>
                     </div>
-                  </div>
-                )
+                  )
               }
             </div>
           </BaseMessage>

@@ -1,3 +1,4 @@
+import { readUserId } from '../SDK';
 import React, { FC, useState, useContext, useEffect, ReactEventHandler } from 'react';
 import classNames from 'classnames';
 import { ConfigContext } from '../../component/config/index';
@@ -95,9 +96,9 @@ const Conversations: FC<ConversationListProps> = props => {
     setActiveCvsId(cvs.conversationId);
     if (cvsStore.currentCvs.conversationId !== cvs.conversationId) {
       cvsStore.setCurrentCvs({
-        chatType: cvs.chatType,
+        conversationType: cvs.conversationType,
         conversationId: cvs.conversationId,
-        name: cvs.name,
+        conversationName: cvs.conversationName,
         unreadCount: 0,
       });
     }
@@ -122,24 +123,24 @@ const Conversations: FC<ConversationListProps> = props => {
     } else {
       const renderData = cvsStore.conversationList.map(item => {
         const renderItem = { ...item };
-        if (item.chatType == 'groupChat') {
+        if (item.conversationType == 'groupChat') {
           groupData.forEach(group => {
             if (item.conversationId == group.groupid) {
               renderItem.name = renderItem.name || group.groupname;
               renderItem.avatarUrl = group.avatarUrl;
             }
           });
-        } else if (item.chatType == 'singleChat') {
-          renderItem.name =
-            renderItem.name || appUsersInfo?.[item.conversationId as string]?.nickname;
-          renderItem.avatarUrl = appUsersInfo?.[item.conversationId as string]?.avatarurl;
+        } else if (item.conversationType == 'singleChat') {
+          renderItem.conversationName =
+            renderItem.conversationName || appUsersInfo?.[item.conversationId as string]?.nickname;
+          renderItem.conversationAvatar = appUsersInfo?.[item.conversationId as string]?.avatarurl;
           // renderItem.isOnline = appUsersInfo?.[item.conversationId as string]?.isOnline;
           // 如果contacts里包含这个联系人，并且有remark 则 name = remark
           const contact = contacts?.find(contact => {
             return contact.userId == item.conversationId;
           });
           if (contact?.remark) {
-            renderItem.name = contact.remark;
+            renderItem.conversationName = contact.remark;
           }
         }
         return renderItem;
@@ -154,12 +155,16 @@ const Conversations: FC<ConversationListProps> = props => {
 
   useEffect(() => {
     cvsStore.conversationList?.forEach(cvs => {
-      if (!cvs.name && cvs.chatType == 'groupChat' && rootStore.addressStore.groups.length > 0) {
+      if (
+        !cvs.conversationName &&
+        cvs.conversationType == 'groupChat' &&
+        rootStore.addressStore.groups.length > 0
+      ) {
         const result = rootStore.addressStore.groups.find(item => {
           return item.groupid === cvs.conversationId;
         });
         if (!result) {
-          cvsStore.updateConversationName(cvs.chatType, cvs.conversationId);
+          cvsStore.updateConversationName(cvs.conversationType, cvs.conversationId);
         }
       }
     });
@@ -173,7 +178,7 @@ const Conversations: FC<ConversationListProps> = props => {
       return;
     }
     const searchList = initRenderData.filter(cvs => {
-      if (cvs.conversationId.includes(value) || cvs.name?.includes(value)) {
+      if (cvs.conversationId.includes(value) || cvs.conversationName?.includes(value)) {
         return true;
       }
       return false;
@@ -201,7 +206,7 @@ const Conversations: FC<ConversationListProps> = props => {
       getJoinedGroupList();
       if (useUserInfoConfig) {
         getUsersInfo({
-          userIdList: [rootStore.client.user],
+          userIdList: [readUserId(rootStore.client)],
         }).catch(e => {
           console.warn('getUsersInfo error', e);
         });

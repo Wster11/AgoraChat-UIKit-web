@@ -94,7 +94,7 @@ export const ContactDetail: React.FC<ContactDetailProps> = (props: ContactDetail
     addressStore.setSilentModeForConversation(
       {
         conversationId: data.id,
-        chatType: data.type === 'contact' ? 'singleChat' : 'groupChat',
+        conversationType: data.type === 'contact' ? 'singleChat' : 'groupChat',
       },
       result,
     );
@@ -113,23 +113,32 @@ export const ContactDetail: React.FC<ContactDetailProps> = (props: ContactDetail
       // const result = onMessageBtnClick?.();
       if (result == false) return;
       conversationStore.addConversation({
-        chatType: data.type == 'contact' || data.type == 'request' ? 'singleChat' : 'groupChat',
+        conversationType:
+          data.type == 'contact' || data.type == 'request' ? 'singleChat' : 'groupChat',
         conversationId: data.id,
-        name: userInfo?.nickname || data.name || id,
+        conversationName: userInfo?.nickname || data.name || id,
         lastMessage: {
-          time: Date.now(),
-          type: 'txt',
-          msg: '',
-          id: '',
-          chatType: data.type == 'contact' || data.type == 'request' ? 'singleChat' : 'groupChat',
+          msgLocalId: '',
+          msgServerId: '',
+          from: '',
           to: data.id,
+          sender: { userId: '' },
+          conversationId: data.id,
+          conversationType:
+            data.type == 'contact' || data.type == 'request' ? 'singleChat' : 'groupChat',
+          type: 'text',
+          sendStatus: 'sent',
+          ext: {},
+          timestamp: Date.now(),
+          body: { content: '' },
         },
         unreadCount: 0,
       });
       conversationStore.setCurrentCvs({
-        chatType: data.type == 'contact' || data.type == 'request' ? 'singleChat' : 'groupChat',
+        conversationType:
+          data.type == 'contact' || data.type == 'request' ? 'singleChat' : 'groupChat',
         conversationId: data.id,
-        name: userInfo?.nickname || data.name || id,
+        conversationName: userInfo?.nickname || data.name || id,
       });
     };
   };

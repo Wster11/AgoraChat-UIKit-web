@@ -10,7 +10,7 @@ import { MessageList, MsgListProps } from '../chat/MessageList';
 import { RootContext } from '../store/rootContext';
 import Empty from '../empty';
 import { useTranslation } from 'react-i18next';
-import { chatSDK, ChatSDK } from '../SDK';
+import { ChatSDK, readUserId } from '../SDK';
 import ChatroomMessage from '../chatroomMessage';
 import { GiftKeyboard } from '../messageInput/gift';
 import Broadcast, { BroadcastProps } from '../../component/broadcast';
@@ -105,7 +105,7 @@ let Chatroom = (props: ChatroomProps) => {
     });
 
   const sendJoinedNoticeMessage = () => {
-    const myInfo = rootStore.addressStore.appUsersInfo[rootStore.client.user] || {};
+    const myInfo = rootStore.addressStore.appUsersInfo[readUserId(rootStore.client)] || {};
     const chatroom_uikit_userInfo = {
       userId: myInfo?.userId,
       nickname: myInfo?.nickname,
@@ -114,17 +114,14 @@ let Chatroom = (props: ChatroomProps) => {
       identify: myInfo?.ext?.identify,
     };
 
-    const options = {
-      type: 'custom',
-      to: chatroomId,
-      chatType: 'chatRoom',
-      customEvent: 'CHATROOMUIKITUSERJOIN',
-      customExts: {},
+    const customMsg = rootStore.client.chatManager.createCustomMessage({
+      conversationId: chatroomId,
+      conversationType: 'chatRoom',
+      event: 'CHATROOMUIKITUSERJOIN',
       ext: {
         chatroom_uikit_userInfo,
       },
-    } as ChatSDK.CreateCustomMsgParameters;
-    const customMsg = chatSDK.message.create(options);
+    });
     rootStore.messageStore.sendMessage(customMsg);
   };
 
@@ -137,12 +134,12 @@ let Chatroom = (props: ChatroomProps) => {
     setIsEmpty(false);
 
     //   rootStore.conversationStore.setCurrentCvs(chatroomId);
-    rootStore.client
-      .joinChatRoom({ roomId: chatroomId })
+    rootStore.client.chatRoomManager
+      .joinChatRoom({ chatRoomId: chatroomId })
       .then(() => {
         eventHandler.dispatchSuccess('joinChatRoom');
         getUsersInfo({
-          userIdList: [rootStore.client.user],
+          userIdList: [readUserId(rootStore.client)],
           withPresence: false,
         })
           ?.then(() => {
@@ -159,14 +156,19 @@ let Chatroom = (props: ChatroomProps) => {
         //     rootStore.addressStore.setChatroomAdmins(chatroomId, res.data || []);
         //   })
         // 加入之后再获取详情， 防止获取到的人数没有包含自己
-        rootStore.client
-          .getChatRoomDetails({ chatRoomId: chatroomId })
-          .then(res => {
-            // @ts-ignore TODO: getChatRoomDetails 类型错误 data 是数组
-            rootStore.addressStore.setChatroom(res.data as ChatSDK.GetChatRoomDetailsResult);
-            // @ts-ignore
-            const owner = res.data?.[0]?.owner;
-            if (owner == rootStore.client.user) {
+        rootStore.client.chatRoomManager
+          .getChatRoomInfo({ chatRoomId: chatroomId })
+          .then(detail => {
+            rootStore.addressStore.setChatroom([
+              {
+                id: detail.chatRoomId,
+                name: detail.name,
+                owner: detail.owner?.userId,
+                affiliations_count: detail.memberCount,
+              },
+            ] as any);
+            const owner = detail.owner?.userId;
+            if (owner == readUserId(rootStore.client)) {
               rootStore.addressStore.getChatroomMuteList(chatroomId);
             }
             eventHandler.dispatchSuccess('getChatRoomDetails');
@@ -182,9 +184,9 @@ let Chatroom = (props: ChatroomProps) => {
       });
 
     return () => {
-      rootStore.client
+      rootStore.client.chatRoomManager
         .leaveChatRoom({
-          roomId: chatroomId,
+          chatRoomId: chatroomId,
         })
         .then(() => {
           eventHandler.dispatchSuccess('leaveChatRoom');
@@ -212,7 +214,7 @@ let Chatroom = (props: ChatroomProps) => {
         icon: (
           <GiftKeyboard
             conversation={{
-              chatType: 'chatRoom',
+              conversationType: 'chatRoom',
               conversationId: chatroomId,
             }}
           ></GiftKeyboard>
@@ -245,11 +247,17 @@ let Chatroom = (props: ChatroomProps) => {
   const [reportMessageId, setReportMessageId] = useState('');
   const handleReport = (message: any) => {
     setReportOpen(true);
-    setReportMessageId(message.mid || message.id);
+    setReportMessageId(message.msgServerId || message.msgLocalId);
   };
   const renderChatroomMessage = (msg: any) => {
-    if (msg.type == 'txt' || msg.type == 'custom') {
-      return <ChatroomMessage message={msg} key={msg.mid || msg.id} onReport={handleReport} />;
+    if (msg.type == 'text' || msg.type == 'custom') {
+      return (
+        <ChatroomMessage
+          message={msg}
+          key={msg.msgServerId || msg.msgLocalId}
+          onReport={handleReport}
+        />
+      );
     }
   };
 
@@ -259,12 +267,7 @@ let Chatroom = (props: ChatroomProps) => {
     setCheckedType(type);
   };
   const handleReportMessage = () => {
-    rootStore.client
-      .reportMessage({
-        reportType: checkedType,
-        reportReason: reportType[checkedType],
-        messageId: reportMessageId,
-      })
+    Promise.reject(new Error('reportMessage was removed'))
       .then(() => {
         eventHandler.dispatchSuccess('reportMessage');
         setReportOpen(false);
@@ -365,7 +368,11 @@ let Chatroom = (props: ChatroomProps) => {
                       }}
                       {...broadcastProps}
                     >
-                      <div>{(broadcast[0] as TextMessageType)?.msg || ''}</div>
+                      <div>
+                        {(broadcast[0] as TextMessageType)?.type === 'text'
+                          ? (broadcast[0] as TextMessageType).body?.content || ''
+                          : ''}
+                      </div>
                     </Broadcast>
                   )}
             </div>
@@ -375,7 +382,7 @@ let Chatroom = (props: ChatroomProps) => {
               <MessageList
                 renderMessage={renderChatroomMessage}
                 conversation={{
-                  chatType: 'chatRoom',
+                  conversationType: 'chatRoom',
                   conversationId: chatroomId,
                 }}
                 {...messageListProps}
@@ -389,7 +396,7 @@ let Chatroom = (props: ChatroomProps) => {
             <MessageInput
               placeHolder={t("Let's Chat") as string}
               conversation={{
-                chatType: 'chatRoom',
+                conversationType: 'chatRoom',
                 conversationId: chatroomId,
               }}
               {...messageInputConfig}
