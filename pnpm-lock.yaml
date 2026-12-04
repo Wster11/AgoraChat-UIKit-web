@@ -2748,7 +2748,7 @@ packages:
     engines: {node: '>=8'}
 
   agora-chat@file:../../websdk2/agora-chat-2.0.0.tgz:
-    resolution: {integrity: sha512-Ah7x4pkw2qbZo/zOIbPIZot5Y5kNtl0rZncaI/Q0PYXJAw1a45HLz1sKAn8lSsmly/Nwdye1c/dMc6UV1Oh1dA==, tarball: file:../../websdk2/agora-chat-2.0.0.tgz}
+    resolution: {integrity: sha512-+jIDOoo5CR8Kxh6BSa2G9B1uzKKU5aE/Y3LE7fex3hey57HNNNUah8M18Lx0WYlU+irYMhYuJ0eivqwM17bNsA==, tarball: file:../../websdk2/agora-chat-2.0.0.tgz}
     version: 2.0.0
 
   agora-rtc-sdk-ng@4.24.10:
@@ -3346,7 +3346,7 @@ packages:
   chat-callkit@file:../AgoraChat-CallKit-web:
     resolution: {directory: ../AgoraChat-CallKit-web, type: directory}
     peerDependencies:
-      agora-chat: 2.0.0
+      agora-chat: file:../../websdk2/agora-chat-2.0.0.tgz
       react: '>=16.0.0'
       react-dom: '>=16.0.0'
 
