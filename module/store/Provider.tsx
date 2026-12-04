@@ -78,7 +78,6 @@ export interface ProviderProps {
         edit?: boolean;
         select?: boolean;
         forward?: boolean;
-        report?: boolean;
         pin?: boolean;
       };
       messageInput?: {

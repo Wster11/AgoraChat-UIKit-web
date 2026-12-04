@@ -127,10 +127,6 @@ const ChatContainer = () => {
           content: 'TRANSLATE',
         },
         {
-          // 展示消息举报
-          content: 'REPORT',
-        },
-        {
           // 展示消息删除
           content: 'DELETE',
         },

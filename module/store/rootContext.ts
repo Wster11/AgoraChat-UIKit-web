@@ -52,7 +52,6 @@ export interface ContextProps {
         edit?: boolean;
         select?: boolean;
         forward?: boolean;
-        report?: boolean;
         pin?: boolean;
       };
       messageInput?: {
@@ -82,7 +81,6 @@ export interface ContextProps {
         moreAction?: boolean;
         delete?: boolean;
         translate?: boolean;
-        report?: boolean;
       };
       messageInput?: {
         emoji?: boolean;

@@ -481,7 +481,6 @@ ReactDOM.createRoot(document.getElementById('chatRoot') as Element).render(
             recall: true,
             translate: true,
             edit: true,
-            report: true,
             forward: false,
             pin: true,
           },

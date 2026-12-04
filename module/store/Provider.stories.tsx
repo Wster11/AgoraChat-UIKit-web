@@ -60,7 +60,6 @@ const description = {
     features_chat_message_edit: 'Chat message edit features configuration',
     features_chat_message_select: 'Chat message select features configuration',
     features_chat_message_forward: 'Chat message forward features configuration',
-    features_chat_message_report: 'Chat message report features configuration',
     features_chat_message_pin: 'Chat message pin features configuration',
 
     features_chat_messageInput: 'Chat message input features configuration',
@@ -156,7 +155,6 @@ const description = {
     features_chat_message_edit: '聊天消息编辑功能配置',
     features_chat_message_select: '聊天消息选择功能配置',
     features_chat_message_forward: '聊天消息单条转发功能配置',
-    features_chat_message_report: '聊天消息举报功能配置',
     features_chat_message_pin: '聊天消息置顶功能配置',
 
     features_chat_messageInput: '聊天消息输入框功能配置',
@@ -274,7 +272,6 @@ chat?: { // ${description[lang].features_chat}
         edit?: boolean; // ${description[lang].features_chat_message_edit}
         select?: boolean; // ${description[lang].features_chat_message_select}
         forward?: boolean; // ${description[lang].features_chat_message_forward}
-        report?: boolean; // ${description[lang].features_chat_message_report}
         pin?: boolean; // ${description[lang].features_chat_message_pin}
       };
       messageInput?: { // ${description[lang].features_chat_messageInput}

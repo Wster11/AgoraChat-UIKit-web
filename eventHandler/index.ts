@@ -3,7 +3,6 @@ import { ChatSDK } from '../module/SDK';
 export type EventName =
   | 'joinChatRoom'
   | 'leaveChatRoom'
-  | 'reportMessage'
   | 'getChatRoomDetails'
   | 'sendMessage'
   | 'fetchUserInfoById'
