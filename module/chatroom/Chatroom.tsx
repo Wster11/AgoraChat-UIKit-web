@@ -15,25 +15,10 @@ import ChatroomMessage from '../chatroomMessage';
 import { GiftKeyboard } from '../messageInput/gift';
 import Broadcast, { BroadcastProps } from '../../component/broadcast';
 import { getUsersInfo } from '../utils/index';
-import Modal from '../../component/modal';
-import Checkbox from '../../component/checkbox';
 import { ChatroomInfo } from '../store/AddressStore';
 import type { TextMessageType } from '../types/messageType';
-import { eventHandler } from '../../eventHandler';
 import PinnedTextMessage from '../pinnedTextMessage';
 import { usePinnedMessage } from '../hooks/usePinnedMessage';
-
-export let reportType: Record<string, string> = {
-  tag1: 'Unwelcome commercial content',
-  tag2: 'Pornographic or explicit content',
-  tag3: 'Child abuse',
-  tag4: 'Hate speech or graphic violence',
-  tag5: 'Promote terrorism',
-  tag6: 'Harassment or bullying',
-  tag7: 'Suicide or self harm',
-  tag8: 'False information',
-  tag9: 'Others',
-};
 
 export interface ChatroomProps {
   prefix?: string;
@@ -54,7 +39,6 @@ export interface ChatroomProps {
   renderBroadcast?: () => ReactNode;
   broadcastProps?: BroadcastProps;
   chatroomId: string;
-  reportType?: Record<string, string>; // 自定义举报内容 {'举报类型': "举报原因"}
 }
 
 let Chatroom = (props: ChatroomProps) => {
@@ -73,11 +57,7 @@ let Chatroom = (props: ChatroomProps) => {
     prefix,
     className,
     style,
-    reportType: reportTypeProps,
   } = props;
-  if (reportTypeProps) {
-    reportType = reportTypeProps;
-  }
   const context = useContext(RootContext);
   const { rootStore, features, theme } = context;
   const globalConfig = features?.chatroom;
@@ -244,38 +224,10 @@ let Chatroom = (props: ChatroomProps) => {
     rootStore.addressStore.chatroom.filter(item => item.id === chatroomId)[0] || {};
   const appUsersInfo = rootStore.addressStore.appUsersInfo;
   const broadcast = rootStore.messageStore.message.broadcast;
-  const [reportMessageId, setReportMessageId] = useState('');
-  const handleReport = (message: any) => {
-    setReportOpen(true);
-    setReportMessageId(message.msgServerId || message.msgLocalId);
-  };
   const renderChatroomMessage = (msg: any) => {
     if (msg.type == 'text' || msg.type == 'custom') {
-      return (
-        <ChatroomMessage
-          message={msg}
-          key={msg.msgServerId || msg.msgLocalId}
-          onReport={handleReport}
-        />
-      );
+      return <ChatroomMessage message={msg} key={msg.msgServerId || msg.msgLocalId} />;
     }
-  };
-
-  const [reportOpen, setReportOpen] = useState(false);
-  const [checkedType, setCheckedType] = useState('');
-  const handleCheckChange = (type: string) => {
-    setCheckedType(type);
-  };
-  const handleReportMessage = () => {
-    Promise.reject(new Error('reportMessage was removed'))
-      .then(() => {
-        eventHandler.dispatchSuccess('reportMessage');
-        setReportOpen(false);
-        setCheckedType('');
-      })
-      .catch(err => {
-        eventHandler.dispatchError('reportMessage', err);
-      });
   };
 
   const handleBroadcastFinish = () => {
@@ -405,40 +357,6 @@ let Chatroom = (props: ChatroomProps) => {
           )}
         </>
       )}
-      <Modal
-        open={reportOpen}
-        title={t('report')}
-        okText={t('report')}
-        cancelText={t('cancel')}
-        onOk={handleReportMessage}
-        onCancel={() => {
-          setReportOpen(false);
-        }}
-      >
-        <div>
-          {Object.keys(reportType).map((item, index) => {
-            return (
-              <div
-                className={classNames('report-item', {
-                  'report-item-dark': themeMode == 'dark',
-                })}
-                key={index}
-                onClick={() => {
-                  handleCheckChange(item);
-                }}
-              >
-                <div>{t(reportType[item] as string)}</div>
-                <Checkbox
-                  checked={checkedType === item}
-                  // onChange={() => {
-                  //   handleCheckChange(item);
-                  // }}
-                ></Checkbox>
-              </div>
-            );
-          })}
-        </div>
-      </Modal>
     </div>
   );
 };

@@ -35,9 +35,3 @@ $chatroom-prefix-cls: #{$cui-prefix}-chatroom;
         @include Label(medium, $gray-98);
     }
 }
-
-.report-item{
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-}

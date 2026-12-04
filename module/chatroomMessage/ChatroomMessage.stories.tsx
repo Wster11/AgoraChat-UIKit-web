@@ -13,8 +13,6 @@ const description = {
     style: 'Style',
     message: 'The message object',
     targetLanguage: 'The target language of translation',
-    onReport:
-      'The callback function for reporting, the parameter is the message object, you need to implement the pop-up report dialog by yourself',
   },
   zh: {
     chatroomMessage: '聊天室消息组件',
@@ -23,7 +21,6 @@ const description = {
     style: '组件样式',
     message: '消息对象',
     targetLanguage: '翻译的目标语言',
-    onReport: '举报的回调函数, 参数为消息对象, 需要自己实现弹出举报的弹框',
   },
 };
 
@@ -52,10 +49,6 @@ export default {
     targetLanguage: {
       control: 'text',
       description: description[lang].targetLanguage,
-    },
-    onReport: {
-      action: 'report',
-      description: description[lang].onReport,
     },
   },
 } as Meta<typeof ChatroomMessage>;

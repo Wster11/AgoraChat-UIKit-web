@@ -19,7 +19,6 @@ export interface ChatroomMessageProps {
   style?: React.CSSProperties;
   message: ChatSDK.MessageBody;
   targetLanguage?: string;
-  onReport?: (message: ChatSDK.MessageBody) => void;
 }
 interface CustomAction {
   visible: boolean;
@@ -31,7 +30,7 @@ interface CustomAction {
   }[];
 }
 const ChatroomMessage = (props: ChatroomMessageProps) => {
-  const { prefix: customizePrefixCls, className, style, message, targetLanguage, onReport } = props;
+  const { prefix: customizePrefixCls, className, style, message, targetLanguage } = props;
   const { getPrefixCls } = React.useContext(ConfigContext);
   const prefixCls = getPrefixCls('message-chatroom', customizePrefixCls);
   const classString = classNames(prefixCls, className);
@@ -73,10 +72,6 @@ const ChatroomMessage = (props: ChatroomMessageProps) => {
       actions: [
         {
           content: 'TRANSLATE',
-          onClick: () => {},
-        },
-        {
-          content: 'REPORT',
           onClick: () => {},
         },
       ],
@@ -162,11 +157,6 @@ const ChatroomMessage = (props: ChatroomMessageProps) => {
     setIsPopoverOpen(false);
   };
 
-  const reportMessage = () => {
-    onReport?.(message);
-    setIsPopoverOpen(false);
-  };
-
   const handlePinMessage = () => {
     list.forEach(item => {
       // @ts-ignore
@@ -229,16 +219,6 @@ const ChatroomMessage = (props: ChatroomMessageProps) => {
               <li key={isMuted ? index : -index} onClick={muteMember}>
                 <Icon type={isMuted ? 'BELL' : 'BELL_SLASH'} width={16} height={16}></Icon>
                 {isMuted ? t('unmute') : t('mute')}
-              </li>
-            );
-          } else if (item.content === 'REPORT') {
-            if (message.from == readUserId(rootStore.client)) {
-              return null;
-            }
-            return (
-              <li key={index} onClick={reportMessage}>
-                <Icon type="ENVELOPE" width={16} height={16}></Icon>
-                {t('report')}
               </li>
             );
           } else if (item.content === 'PIN') {

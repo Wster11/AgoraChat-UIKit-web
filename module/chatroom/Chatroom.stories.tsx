@@ -15,7 +15,6 @@ const description = {
     className: 'Class name',
     style: 'Style',
     chatroomId: 'Chatroom id',
-    reportType: 'Customize report content, such as {"reportType": "report reason"}',
     headerProps: 'props for Header',
     messageListProps: 'props for MessageList',
     messageInputProps: 'props for MessageInput',
@@ -32,7 +31,6 @@ const description = {
     className: '组件类名',
     style: '组件样式',
     chatroomId: '聊天室 id',
-    reportType: '自定义举报内容, 如 {"reportType": "举报原因"}',
     headerProps: 'Header 组件的参数',
     messageListProps: 'MessageList 组件的参数',
     messageInputProps: 'MessageInput 组件的参数',
@@ -74,10 +72,6 @@ export default {
       control: 'text',
       description: description[lang].chatroomId,
       type: 'string',
-    },
-    reportType: {
-      control: 'object',
-      description: description[lang].reportType,
     },
     headerProps: {
       control: 'object',
