@@ -41,10 +41,11 @@ const useContacts = () => {
 const useUserInfo = (
   userList: 'conversation' | 'contacts' | 'blocklist',
   withPresence?: boolean,
+  enabled = true,
 ) => {
   const rootStore = useContext(RootContext).rootStore;
   useEffect(() => {
-    if (!rootStore.loginState) return;
+    if (!enabled || !rootStore.loginState) return;
     const keys = Object.keys(rootStore.addressStore.appUsersInfo);
     const cvsUserIds = rootStore.conversationStore.conversationList
       .filter(item => item.conversationType === 'singleChat' && !keys.includes(item.conversationId))
@@ -76,6 +77,8 @@ const useUserInfo = (
     rootStore.addressStore.contacts.length,
     rootStore.addressStore.blockList.length,
     rootStore.loginState,
+    enabled,
+    withPresence,
   ]);
 };
 

@@ -1,5 +1,9 @@
 import { makeAutoObservable, observable, action, makeObservable, runInAction } from 'mobx';
-import type { SessionListRemindType } from 'agora-chat';
+import type {
+  ConversationItem,
+  ConversationListUpdatePayload,
+  SessionListRemindType,
+} from 'agora-chat';
 import { ChatType } from '../types/messageType';
 import { ChatSDK } from '../SDK';
 import type { RootStore } from './index';
@@ -30,6 +34,25 @@ export interface ById {
   [key: string]: Conversation;
 }
 
+function conversationKey(item: Pick<Conversation, 'conversationType' | 'conversationId'>) {
+  return `${item.conversationType}_${item.conversationId}`;
+}
+
+export function toUIKitConversations(items: ReadonlyArray<ConversationItem>): Conversation[] {
+  return items
+    .filter(item => !item.lastMessage?.isChatThread)
+    .map(item => ({
+      conversationType: item.conversationType,
+      conversationId: item.conversationId,
+      unreadCount: item.unreadCount,
+      conversationName: item.conversationName,
+      conversationAvatar: item.conversationAvatar,
+      isPinned: item.isPinned,
+      remindType: item.remindType,
+      lastMessage: item.lastMessage,
+    }));
+}
+
 class ConversationStore {
   rootStore;
   currentCvs: CurrentConversation;
@@ -57,6 +80,7 @@ class ConversationStore {
       byId: observable,
       setCurrentCvs: action,
       setConversation: action,
+      syncSdkConversations: action,
       setSearchList: action,
       deleteConversation: action,
       getConversation: action,
@@ -110,6 +134,23 @@ class ConversationStore {
     });
 
     this.conversationList = [...this.conversationList, ...filteredGroups];
+  }
+
+  syncSdkConversations({ items, patch }: ConversationListUpdatePayload) {
+    const current = new Map(this.conversationList.map(item => [conversationKey(item), item]));
+    const synced = toUIKitConversations(items).map(item => ({
+      ...current.get(conversationKey(item)),
+      ...item,
+    }));
+
+    // Keep UIKit-only conversations until the SDK includes them or reports their removal.
+    for (const item of items) current.delete(conversationKey(item));
+    for (const item of patch.removed) current.delete(conversationKey(item));
+
+    this.conversationList = [...synced, ...current.values()];
+    this.byId = Object.fromEntries(
+      this.conversationList.map(item => [conversationKey(item), item]),
+    );
   }
 
   addConversation(conversation: Conversation) {

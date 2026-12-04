@@ -167,7 +167,6 @@ let TextMessage = (props: TextMessageProps) => {
     onClick,
     ...others
   } = props;
-  if (!textMessage.conversationType) return null;
   const { getPrefixCls } = React.useContext(ConfigContext);
   const prefixCls = getPrefixCls('message-text', customizePrefixCls);
   const { t } = useTranslation();
@@ -531,6 +530,11 @@ let TextMessage = (props: TextMessageProps) => {
       clearInterval(typingInterval);
     };
   }, [msg, currentIndex]);
+
+  if (!textMessage.conversationType) {
+    return null;
+  }
+
   return (
     <>
       {onlyContent ? (

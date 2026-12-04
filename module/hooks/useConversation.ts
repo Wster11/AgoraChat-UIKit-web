@@ -1,6 +1,6 @@
 import { useContext } from 'react';
 import { RootContext } from '../store/rootContext';
-import { fromSdkMessage } from '../sdkMessage';
+import { toUIKitConversations } from '../store/ConversationStore';
 
 const pageSize = 20;
 let pageNum = 1;
@@ -13,25 +13,9 @@ const useConversations = () => {
       .refreshSessionList()
       .then(items => {
         conversationStore.setHasConversationNext(false);
-        const conversation = items
-          .filter(cvs => {
-            return !cvs.lastMessage?.isChatThread;
-          })
-          .map(cvs => {
-            return {
-              conversationType: cvs.conversationType,
-              conversationId: cvs.conversationId,
-              unreadCount: cvs.unreadCount,
-              conversationName: cvs.conversationName,
-              conversationAvatar: cvs.conversationAvatar,
-              isPinned: cvs.isPinned,
-              remindType: cvs.remindType,
-              lastMessage: cvs.lastMessage ? fromSdkMessage(cvs.lastMessage as any) : null,
-            };
-          });
-        conversationStore.getSilentModeForConversations(conversation || []);
-        //@ts-ignore
-        conversationStore.setConversation(conversation);
+        const conversations = toUIKitConversations(items);
+        conversationStore.getSilentModeForConversations(conversations);
+        conversationStore.setConversation(conversations);
       })
       .catch(err => {
         console.warn('get conversation list failed', err);

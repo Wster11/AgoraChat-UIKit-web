@@ -73,6 +73,11 @@ const useEventHandler = (props: ProviderProps) => {
 
     client.chatManager?.addEventHandler('UIKitMessage', {
       onMessage: receive,
+      onConversationListUpdate: update => {
+        if (update.reason === 'conversation') {
+          conversationStore.syncSdkConversations(update);
+        }
+      },
       onMessageDelivered: message => {
         messageStore.updateMessageStatus(message.messageId, 'received');
       },

@@ -20,11 +20,11 @@ const RecalledMessage = (props: RecalledMessageProps) => {
   const { getPrefixCls } = React.useContext(ConfigContext);
   const prefixCls = getPrefixCls('message-recall', customizePrefixCls);
   const classSting = classNames(prefixCls, className);
+  const { t } = useTranslation();
   // @ts-ignore
   if (!message?.conversationType) {
     return null;
   }
-  const { t } = useTranslation();
   const textMessage = {
     ...message,
     type: 'text' as const,

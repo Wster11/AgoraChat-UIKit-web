@@ -1,4 +1,4 @@
-import React, { useEffect, ReactNode, memo, useMemo } from 'react';
+import React, { useEffect, ReactNode, memo, useMemo, useRef } from 'react';
 import { RootProvider } from './rootContext';
 import rootStore from './index';
 
@@ -155,24 +155,45 @@ const Provider: React.FC<ProviderProps> = props => {
       managers: UIKIT_MANAGERS,
     });
   }, [appKey, appId]);
-  rootStore.setClient(client);
-  rootStore.setInitConfig(initConfig);
-  // console.log('Provider is run...');
-  useEventHandler(props);
-  let localConfig: any = {
-    fallbackLng: 'en',
-    lng: 'en',
-    resources: resource,
-  };
-  if (local) {
-    localConfig = {
-      lng: local.lng,
-      fallbackLng: local.fallbackLng || 'en',
-      resources: local.resources || resource,
-    };
+
+  if (rootStore.client !== client) {
+    rootStore.setClient(client);
   }
-  i18n.use(initReactI18next).init(localConfig);
-  // i18n.changeLanguage('zh');
+
+  useEffect(() => {
+    rootStore.setInitConfig(initConfig);
+  }, [
+    initConfig.appId,
+    initConfig.appKey,
+    initConfig.userId,
+    initConfig.token,
+    initConfig.translationTargetLanguage,
+    initConfig.useUserInfo,
+  ]);
+
+  const localConfig = useMemo(() => {
+    if (local) {
+      return {
+        lng: local.lng,
+        fallbackLng: local.fallbackLng || 'en',
+        resources: local.resources || resource,
+      };
+    }
+    return {
+      fallbackLng: 'en',
+      lng: 'en',
+      resources: resource,
+    };
+  }, [local]);
+
+  const i18nInitialized = useRef(false);
+  // Initialize from the bundled resources before children call useTranslation.
+  if (!i18nInitialized.current) {
+    i18n.use(initReactI18next).init(localConfig);
+    i18nInitialized.current = true;
+  }
+
+  useEventHandler(props);
 
   useEffect(() => {
     if (initConfig.userId && initConfig.token) {
@@ -190,28 +211,33 @@ const Provider: React.FC<ProviderProps> = props => {
     } else if (initConfig.userId && initConfig.password) {
       eventHandler.dispatchError('open', new Error('Password login was removed. Pass a token.'));
     }
-  }, [initConfig.userId, initConfig.token]);
+  }, [initConfig.userId, initConfig.token, client]);
 
-  // rootStore.setTheme(theme);
-  if (isHexColor(theme?.primaryColor as string)) {
-    const color = hexToHsla(theme?.primaryColor as string);
-    if (color) {
-      generateColors(color);
+  useEffect(() => {
+    if (isHexColor(theme?.primaryColor as string)) {
+      const color = hexToHsla(theme?.primaryColor as string);
+      if (color) {
+        generateColors(color);
+        return;
+      }
+    } else if (isHueValue(theme?.primaryColor as number)) {
+      generateColors(`hsla(${theme?.primaryColor}, 100%, 60%, 1)`);
+      return;
     }
-  } else if (isHueValue(theme?.primaryColor as number)) {
-    generateColors(`hsla(${theme?.primaryColor}, 100%, 60%, 1)`);
-  } else {
     generateColors('hsla(203, 100%, 60%, 1)');
-  }
+  }, [theme?.primaryColor]);
 
-  const defaultPresenceMap = {
-    Online,
-    Offline,
-    Away,
-    Busy,
-    'Do Not Disturb': DoNotDisturb,
-    Custom,
-  };
+  const defaultPresenceMap = useMemo(
+    () => ({
+      Online,
+      Offline,
+      Away,
+      Busy,
+      'Do Not Disturb': DoNotDisturb,
+      Custom,
+    }),
+    [],
+  );
 
   return (
     <RootProvider

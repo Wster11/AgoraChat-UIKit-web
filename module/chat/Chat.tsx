@@ -634,8 +634,11 @@ let Chat = forwardRef((props: ChatProps, ref) => {
     if (!rtcConfig || !rtcConfig.appId) {
       return;
     }
+    if (!rootStore.loginState || !readUserId(rootStore.client)) {
+      return;
+    }
     CallKit.init(rtcConfig.appId, rtcConfig?.agoraUid, rootStore.client);
-  }, [rtcConfig?.appId, rtcConfig?.agoraUid]);
+  }, [rtcConfig?.appId, rtcConfig?.agoraUid, rootStore.loginState]);
 
   // config rtc call
   let showAudioCall = true;

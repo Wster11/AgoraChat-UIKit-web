@@ -85,9 +85,7 @@ const Conversations: FC<ConversationListProps> = props => {
   const globalConfig = features?.conversationList || {};
 
   const withPresence = presence || globalConfig?.item?.presence != false;
-  if (useUserInfoConfig) {
-    useUserInfo('conversation', withPresence);
-  }
+  useUserInfo('conversation', withPresence, !!useUserInfoConfig);
 
   const groupData = rootStore.addressStore.groups;
   // 获取加入群组，把群组名放在 conversationList

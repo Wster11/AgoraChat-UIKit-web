@@ -162,10 +162,8 @@ let ContactList: FC<ContactListProps> = props => {
 
   // 获取联系人列表
   useContacts();
-  if (useUserInfoConfig) {
-    const withPresence = features?.conversationList?.item?.presence != false;
-    useUserInfo('contacts', withPresence);
-  }
+  const withPresence = features?.conversationList?.item?.presence != false;
+  useUserInfo('contacts', withPresence, !!useUserInfoConfig);
 
   const { getJoinedGroupList } = useGroups();
 
