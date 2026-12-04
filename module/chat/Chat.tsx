@@ -35,10 +35,7 @@ import { getConversationTime, getCvsIdFromMessage, getMsgSenderNickname } from '
 import CallKit from 'chat-callkit';
 import { useContacts, useGroups, useUserInfo } from '../hooks/useAddress';
 import { BaseMessageType } from '../baseMessage/BaseMessage';
-import { reportType } from '../chatroom/Chatroom';
-import { eventHandler } from '../../eventHandler';
 import Modal from '../../component/modal';
-import Checkbox from '../../component/checkbox';
 import { usePinnedMessage } from '../hooks/usePinnedMessage';
 export interface RtcRoomInfo {
   callId: string;
@@ -229,11 +226,6 @@ let Chat = forwardRef((props: ChatProps, ref) => {
     }
   }
 
-  const handleReport = (message: any) => {
-    setReportOpen(true);
-    setReportMessageId(message.msgServerId || message.msgLocalId);
-  };
-
   // delete message
   const [deleteMessageModalOpen, setDeleteMessageModalOpen] = useState(false);
 
@@ -277,19 +269,12 @@ let Chat = forwardRef((props: ChatProps, ref) => {
           content: 'TRANSLATE',
           onClick: () => {},
         },
-
-        {
-          content: 'REPORT',
-          onClick: () => {},
-        },
-
         {
           content: 'DELETE',
           onClick: () => {},
         },
       ],
     },
-    onReportMessage: handleReport,
     onDeleteMessage: handleDeleteMessage,
   };
 
@@ -329,9 +314,6 @@ let Chat = forwardRef((props: ChatProps, ref) => {
         return false;
       }
       if (globalConfig?.message?.forward == false && item.content == 'FORWARD') {
-        return false;
-      }
-      if (globalConfig?.message?.report == false && item.content == 'REPORT') {
         return false;
       }
       if (globalConfig?.message?.pin == false && item.content == 'PIN') {
@@ -681,25 +663,6 @@ let Chat = forwardRef((props: ChatProps, ref) => {
     showAudioCall = false;
   }
 
-  // --- report ---
-  const [reportMessageId, setReportMessageId] = useState('');
-  const [reportOpen, setReportOpen] = useState(false);
-  const [checkedType, setCheckedType] = useState('');
-  const handleCheckChange = (type: string) => {
-    setCheckedType(type);
-  };
-
-  const handleReportMessage = () => {
-    Promise.reject(new Error('reportMessage was removed'))
-      .then(() => {
-        eventHandler.dispatchSuccess('reportMessage');
-        setReportOpen(false);
-        setCheckedType('');
-      })
-      .catch(err => {
-        eventHandler.dispatchError('reportMessage', err);
-      });
-  };
   const renderHeaderSuffixIcon = () => {
     let suffixIcon = headerProps?.suffixIcon;
     if (!suffixIcon) {
@@ -863,50 +826,6 @@ let Chat = forwardRef((props: ChatProps, ref) => {
           </Avatar>
         }
       ></CallKit>
-      <Modal
-        open={reportOpen}
-        title={t('report')}
-        okText={t('report')}
-        cancelText={t('cancel')}
-        okButtonProps={{
-          disabled: checkedType == '',
-        }}
-        onOk={handleReportMessage}
-        onCancel={() => {
-          setReportOpen(false);
-        }}
-      >
-        <div>
-          <div
-            className={classNames('report-title', {
-              'report-title-dark': themeMode == 'dark',
-            })}
-          >
-            {t('Violation')}
-          </div>
-          {Object.keys(reportType).map((item, index) => {
-            return (
-              <div
-                className={classNames('report-item', {
-                  'report-item-dark': themeMode == 'dark',
-                })}
-                key={index}
-                onClick={() => {
-                  setCheckedType(item);
-                }}
-              >
-                <div>{t(reportType[item] as string)}</div>
-                <Checkbox
-                  checked={checkedType === item}
-                  // onChange={() => {
-                  //   handleCheckChange(item);
-                  // }}
-                ></Checkbox>
-              </div>
-            );
-          })}
-        </div>
-      </Modal>
       <Modal
         open={deleteMessageModalOpen}
         title={t('deleteMessage')}

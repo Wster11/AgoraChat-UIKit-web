@@ -75,7 +75,6 @@ export interface BaseMessageProps {
   onSelectMessage?: () => void; // message select action handler
   onResendMessage?: () => void;
   onForwardMessage?: (message: BaseMessageType) => void;
-  onReportMessage?: (message: BaseMessageType) => void;
   onPinMessage?: () => void;
   onMessageCheckChange?: (checked: boolean) => void;
   renderUserProfile?: (props: renderUserProfileProps) => React.ReactNode;
@@ -159,7 +158,6 @@ let BaseMessage = (props: BaseMessageProps) => {
     onSelectMessage,
     onResendMessage,
     onForwardMessage,
-    onReportMessage,
     onPinMessage,
     onMessageCheckChange,
     renderUserProfile,
@@ -356,10 +354,6 @@ let BaseMessage = (props: BaseMessageProps) => {
           onClick: () => {},
         },
         {
-          content: 'REPORT',
-          onClick: () => {},
-        },
-        {
           content: 'PIN',
           onClick: () => {},
         },
@@ -426,11 +420,6 @@ let BaseMessage = (props: BaseMessageProps) => {
   const forwardMessage = () => {
     setIsPopoverOpen(false);
     onForwardMessage && onForwardMessage(message as BaseMessageType);
-  };
-
-  const reportMessage = () => {
-    setIsPopoverOpen(false);
-    onReportMessage && onReportMessage(message as BaseMessageType);
   };
 
   const pinMessage = () => {
@@ -550,17 +539,6 @@ let BaseMessage = (props: BaseMessageProps) => {
                   <Icon type="ARROW_TURN_RIGHT" width={16} height={16}></Icon>
                 )}
                 {t('forward')}
-              </li>
-            );
-          } else if (item.content === 'REPORT' && item.visible !== false) {
-            return (
-              <li
-                key={index}
-                onClick={reportMessage}
-                className={themeMode == 'dark' ? 'cui-li-dark' : ''}
-              >
-                {item.icon ? item.icon : <Icon type="ENVELOPE" width={16} height={16}></Icon>}
-                {t('report')}
               </li>
             );
           } else if (item.content === 'PIN') {
